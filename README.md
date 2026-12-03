@@ -117,6 +117,16 @@ render.yaml                     Render Blueprint
 | Speaker | Speaker invite link (valid 30 days) | Present | Present |
 | Attendee | Personal link from registration email, only while event is live | Watch + chat | Talk + chat |
 
+## Platform admin
+
+Set `ADMIN_EMAILS` on Render to your login email (comma-separate several). Those accounts:
+- see an **Admin** link in the dashboard header, leading to `/admin`: every workspace with its owner, events,
+  registrations and attendance, and a form to set any workspace's plan, limits and expiry by hand
+  (useful for invoiced enterprise customers and free trials);
+- can create unlimited events in their own workspace, for testing and demos.
+
+Everyone else gets a plain 404 at `/admin`.
+
 ## Changing plans and prices
 
 Edit `src/lib/plans.ts`. Limits are copied onto a workspace when a plan is bought, so you can also adjust a single

@@ -6,6 +6,7 @@ import { fmtDateTime, TIMEZONES } from "@/lib/util";
 import { createEvent, sendTestEmail } from "../actions";
 import { emailMode } from "@/lib/email";
 import SubmitButton from "@/components/SubmitButton";
+import { isAdminEmail } from "@/lib/admin";
 
 export default async function Dashboard({
   searchParams,
@@ -14,7 +15,8 @@ export default async function Dashboard({
 }) {
   const { error, emailSent, emailError } = await searchParams;
   const mode = emailMode();
-  const { workspace } = await requireUser();
+  const { workspace, user } = await requireUser();
+  const isAdmin = isAdminEmail(user.email);
 
   const rows = await db
     .select({ event: events, regs: count(registrations.id) })
@@ -29,7 +31,7 @@ export default async function Dashboard({
       <section className="lg:col-span-2">
         <h1 className="text-2xl font-bold">Events</h1>
         <p className="text-sm text-slate-600">
-          {rows.length} of {workspace.maxEvents} events used on your plan
+          {isAdmin ? `${rows.length} events (admin: no limit)` : `${rows.length} of ${workspace.maxEvents} events used on your plan`}
         </p>
         {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         <div className="mt-6 space-y-3">

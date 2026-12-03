@@ -10,6 +10,7 @@ import { assertMember, createSession, destroySession, getUserId, requireUser } f
 import { sendEmail } from "@/lib/email";
 import { appUrl, fmtDateTime, parseLocal, shortId, slugify, TIMEZONES, token } from "@/lib/util";
 import { createMuxLiveStream } from "@/lib/mux";
+import { isAdminEmail, requireAdmin } from "@/lib/admin";
 
 /* ---------------- Auth ---------------- */
 
@@ -72,7 +73,7 @@ const eventSchema = z.object({
 });
 
 export async function createEvent(formData: FormData) {
-  const { workspace } = await requireUser();
+  const { workspace, user } = await requireUser();
   const parsed = eventSchema.safeParse(Object.fromEntries(formData));
   const startsAt = parsed.success ? parseLocal(parsed.data.startsAt, parsed.data.timezone) : null;
   const endsAt = parsed.success ? parseLocal(parsed.data.endsAt, parsed.data.timezone) : null;
@@ -81,7 +82,7 @@ export async function createEvent(formData: FormData) {
   }
 
   const [{ n }] = await db.select({ n: count() }).from(events).where(eq(events.workspaceId, workspace.id));
-  if (n >= workspace.maxEvents) redirect("/dashboard?error=Your+plan's+event+limit+is+reached.+Upgrade+in+Billing.");
+  if (n >= workspace.maxEvents && !isAdminEmail(user.email)) redirect("/dashboard?error=Your+plan's+event+limit+is+reached.+Upgrade+in+Billing.");
 
   const d = parsed.data;
   const [e] = await db
@@ -338,4 +339,33 @@ export async function updateWorkspaceSettings(formData: FormData) {
   await db.update(workspaces).set(parsed.data).where(eq(workspaces.id, workspace.id));
   revalidatePath("/dashboard", "layout");
   redirect("/dashboard/settings?saved=1");
+}
+
+/* ---------------- Platform admin ---------------- */
+
+const adminPlanSchema = z.object({
+  workspaceId: z.uuid(),
+  plan: z.enum(["free", "starter", "pro", "enterprise", "one_time"]),
+  maxEvents: z.coerce.number().int().min(0).max(100000),
+  maxAttendeesPerEvent: z.coerce.number().int().min(0).max(1000000),
+  months: z.coerce.number().int().min(0).max(36),
+});
+
+/** Admin-only: set a workspace's plan and limits by hand (e.g. invoiced enterprise customers). */
+export async function adminSetPlan(formData: FormData) {
+  await requireAdmin();
+  const parsed = adminPlanSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) redirect("/admin?error=Check+the+values");
+  const d = parsed.data;
+  await db
+    .update(workspaces)
+    .set({
+      plan: d.plan,
+      maxEvents: d.maxEvents,
+      maxAttendeesPerEvent: d.maxAttendeesPerEvent,
+      planRenewsAt: d.months > 0 ? new Date(Date.now() + d.months * 31 * 86400_000) : null,
+    })
+    .where(eq(workspaces.id, d.workspaceId));
+  revalidatePath("/admin");
+  redirect("/admin?saved=1");
 }

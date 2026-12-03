@@ -18,6 +18,8 @@ services:
           property: connectionString
       - key: SESSION_SECRET
         generateValue: true
+      - key: ADMIN_EMAILS      # your login email(s), comma-separated: unlocks /admin and unlimited events
+        sync: false
       - key: APP_URL           # e.g. https://events.yourcompany.com (defaults to the onrender.com URL)
         sync: false
       # Live video (LiveKit Cloud, free Build plan to start)

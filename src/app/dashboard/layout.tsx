@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { PLANS } from "@/lib/plans";
 import { logout } from "../actions";
+import { isAdminEmail } from "@/lib/admin";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, workspace } = await requireUser();
@@ -14,6 +15,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
             <Link href="/dashboard" className="text-sm text-slate-600 hover:text-slate-900">Events</Link>
             <Link href="/dashboard/settings" className="text-sm text-slate-600 hover:text-slate-900">Settings</Link>
             <Link href="/dashboard/billing" className="text-sm text-slate-600 hover:text-slate-900">Billing</Link>
+            {isAdminEmail(user.email) && (
+              <Link href="/admin" className="text-sm font-medium text-indigo-600 hover:text-indigo-800">Admin</Link>
+            )}
           </div>
           <div className="flex items-center gap-4 text-sm">
             <span className="text-slate-600">
