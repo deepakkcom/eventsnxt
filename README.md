@@ -1,4 +1,6 @@
-# EventSphere
+# EventsNxt
+
+Live at **eventsnxt.com**.
 
 An online events platform for enterprises, research institutes and media firms. Each customer gets a workspace
 where they can run events end to end: registration, webinars, panel discussions, keynotes and breakout rooms.
@@ -58,6 +60,14 @@ web services sleep after 15 minutes idle and free databases expire after 30 days
 
 **When your first customer signs:** move to the Pro workspace, a larger web service and a 1 GB+ Postgres from the
 Render dashboard. No code changes needed.
+
+## Domains
+
+- **eventsnxt.com** is the main address. Set `APP_URL=https://eventsnxt.com` on Render so email links use it.
+- `src/middleware.ts` permanently redirects www.eventsnxt.com, eventsnxt.in and eventsnext.in (with or without www)
+  to eventsnxt.com, for any of them that point at Render.
+- The Render service and database keep their original names (`eventsphere`, `eventsphere-db`); renaming them in
+  `render.yaml` could make Render create a new, empty database.
 
 ## How a typical event runs
 

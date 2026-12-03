@@ -42,7 +42,7 @@ export default function CheckoutButton({ plan, label }: { plan: string; label: s
         order_id: order.orderId,
         amount: order.amount,
         currency: order.currency,
-        name: "EventSphere",
+        name: "EventsNxt",
         description: label,
         handler: async (resp: Record<string, string>) => {
           const v = await fetch("/api/billing/razorpay/verify", {

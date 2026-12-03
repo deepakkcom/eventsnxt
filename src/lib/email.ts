@@ -7,7 +7,7 @@ import { Resend } from "resend";
  */
 export async function sendEmail(to: string, subject: string, html: string) {
   const key = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM ?? "EventSphere <onboarding@resend.dev>";
+  const from = process.env.EMAIL_FROM ?? "EventsNxt <onboarding@resend.dev>";
   if (!key) {
     console.log(`[email:dev] to=${to} subject="${subject}"\n${html.replace(/<[^>]+>/g, " ")}`);
     return;

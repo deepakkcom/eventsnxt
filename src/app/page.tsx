@@ -14,7 +14,7 @@ export default function Home() {
   return (
     <main>
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
-        <span className="text-lg font-bold">EventSphere</span>
+        <span className="text-lg font-bold">EventsNxt</span>
         <nav className="flex gap-3">
           <Link href="/login" className="btn-secondary">Log in</Link>
           <Link href="/signup" className="btn-primary">Start free</Link>
