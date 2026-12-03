@@ -127,10 +127,37 @@ Set `ADMIN_EMAILS` on Render to your login email (comma-separate several). Those
 
 Everyone else gets a plain 404 at `/admin`.
 
-## Changing plans and prices
+## Pricing model
 
-Edit `src/lib/plans.ts`. Limits are copied onto a workspace when a plan is bought, so you can also adjust a single
-customer's limits directly in the `workspaces` table.
+Prices exclude 18% GST. Plans are defined in `src/lib/plans.ts`; the quote formula and cost figures live in
+`src/lib/pricing.ts` (server-only, never sent to browsers).
+
+| Plan | Price | Included |
+|---|---|---|
+| Free trial | ₹0 | 1 event, 50 attendees, 1 h |
+| Starter | ₹9,999 / month | 3 events × 100 attendees × 1.5 h |
+| Growth | ₹24,999 / month | 5 events × 150 attendees × 1.5 h |
+| Pro | ₹59,999 / month | 6 events × 300 attendees × 1.5 h |
+| Single event pass | ₹19,999 one-time | 1 event × 500 attendees × 2 h |
+| Enterprise | custom | via quote |
+
+**How it's worked out.** Video cost scales with attendee-hours (attendees × hours watched): about ₹8.55 per
+attendee-hour on LiveKit and ₹5.70 on Mux broadcast, at ₹95/USD (`PRICING_INR_PER_USD` overrides it). Plans charge
+about ₹20–22 per included attendee-hour, keeping ~55–60% margin if every attendee watches every minute and ~80%+
+at typical attendance (half attend, watching three-quarters).
+
+**Instant quotes** (`/pricing#quote`): visitors enter events, attendees, hours and billing and see a price. The
+formula assumes full attendance, charges ₹22.22 per attendee-hour up to 3,000 a month and ₹21 up to 10,000, with a
+₹9,999 minimum; annual billing charges 10 months for 12. If a standard plan covers the usage, that plan's price is
+shown. Sessions over 1,000 attendees or more than 10,000 attendee-hours get "we'll quote you personally". Every
+request is saved, and admins plus the customer get an email.
+
+**Admin quote tool** (`/admin/quotes`): the same calculator with costs, payment fees and margins for LiveKit and
+Mux, a discount or manual price, a warning below 55% margin, saving quotes from email/WhatsApp enquiries, and a
+list of all requests with status (new / contacted / won / lost).
+
+To change prices, edit `src/lib/plans.ts` (and the rate tiers in `src/lib/pricing.ts` to match). Limits are copied
+onto a workspace when a plan is bought, so a single customer can also be adjusted in `/admin`.
 
 ## Suggested next steps
 

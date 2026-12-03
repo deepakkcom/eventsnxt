@@ -49,7 +49,10 @@ export default async function AdminPage({
     <div className="mx-auto max-w-7xl px-6 py-8">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Platform admin</h1>
-        <Link href="/dashboard" className="text-sm text-indigo-600">← My dashboard</Link>
+        <div className="flex gap-4 text-sm">
+          <Link href="/admin/quotes" className="font-medium text-indigo-600">Quotes →</Link>
+          <Link href="/dashboard" className="text-indigo-600">← My dashboard</Link>
+        </div>
       </div>
       <p className="mt-1 text-sm text-slate-600">
         {rows.length} workspaces · {totals.events} events · {totals.regs} registrations · {totals.attended} attended.

@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { razorpay } from "@/lib/billing";
-import { PLANS } from "@/lib/plans";
+import { BUYABLE_PLANS, PLANS } from "@/lib/plans";
 
-const body = z.object({ plan: z.enum(["one_time", "starter", "pro"]) });
+const body = z.object({ plan: z.enum(BUYABLE_PLANS) });
 
 /** Creates a Razorpay order for a plan. The workspace and plan are stored on the order itself. */
 export async function POST(req: Request) {

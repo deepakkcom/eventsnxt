@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { PLANS } from "@/lib/plans";
+import PlanCard from "@/components/PlanCard";
 
 const features = [
   ["Registration & audience growth", "Branded event pages, approvals, capacity limits, UTM and referral tracking, automatic join emails."],
@@ -15,7 +15,8 @@ export default function Home() {
     <main>
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
         <span className="text-lg font-bold">EventsNxt</span>
-        <nav className="flex gap-3">
+        <nav className="flex items-center gap-3">
+          <Link href="/pricing" className="text-sm text-slate-600 hover:text-slate-900">Pricing</Link>
           <Link href="/login" className="btn-secondary">Log in</Link>
           <Link href="/signup" className="btn-primary">Start free</Link>
         </nav>
@@ -40,25 +41,18 @@ export default function Home() {
       </section>
 
       <section className="mx-auto max-w-6xl px-6 pb-24">
-        <h2 className="mb-6 text-center text-2xl font-bold">Plans</h2>
+        <h2 className="mb-2 text-center text-2xl font-bold">Plans</h2>
+        <p className="mb-8 text-center text-slate-600">
+          Start free. Pick a plan, or <Link href="/pricing#quote" className="text-indigo-600">get an instant quote</Link> for your events.
+        </p>
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {(["one_time", "starter", "pro", "enterprise"] as const).map((k) => {
-            const p = PLANS[k];
-            return (
-              <div key={k} className="card">
-                <h3 className="font-semibold">{p.label}</h3>
-                <p className="mt-2 text-2xl font-bold">
-                  {p.priceInr ? `₹${p.priceInr.toLocaleString("en-IN")}` : "Talk to us"}
-                  {p.interval && <span className="text-sm font-normal text-slate-500"> / {p.interval}</span>}
-                </p>
-                <ul className="mt-4 space-y-1 text-sm text-slate-600">
-                  <li>{p.maxEvents.toLocaleString("en-IN")} events</li>
-                  <li>Up to {p.maxAttendeesPerEvent.toLocaleString("en-IN")} attendees each</li>
-                </ul>
-              </div>
-            );
-          })}
+          {(["starter", "growth", "pro", "one_time"] as const).map((k) => (
+            <PlanCard key={k} plan={k} highlight={k === "growth"} />
+          ))}
         </div>
+        <p className="mt-6 text-center">
+          <Link href="/pricing" className="btn-secondary">See all plans and get a quote</Link>
+        </p>
       </section>
     </main>
   );

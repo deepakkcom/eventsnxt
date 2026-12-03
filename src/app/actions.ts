@@ -5,12 +5,13 @@ import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { and, count, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db, events, memberships, registrations, rooms, sessions, users, workspaces } from "@/db";
+import { db, events, memberships, quoteRequests, registrations, rooms, sessions, users, workspaces } from "@/db";
 import { assertMember, createSession, destroySession, getUserId, requireUser } from "@/lib/auth";
 import { sendEmail } from "@/lib/email";
 import { appUrl, fmtDateTime, parseLocal, shortId, slugify, TIMEZONES, token } from "@/lib/util";
 import { createMuxLiveStream } from "@/lib/mux";
 import { isAdminEmail, requireAdmin } from "@/lib/admin";
+import { PLANS } from "@/lib/plans";
 
 /* ---------------- Auth ---------------- */
 
@@ -36,7 +37,14 @@ export async function signup(formData: FormData) {
       .returning({ id: users.id });
     const [w] = await tx
       .insert(workspaces)
-      .values({ name: company, slug: `${slugify(company)}-${shortId()}`, contactEmail: email })
+      .values({
+        name: company,
+        slug: `${slugify(company)}-${shortId()}`,
+        contactEmail: email,
+        plan: "free",
+        maxEvents: PLANS.free.maxEvents,
+        maxAttendeesPerEvent: PLANS.free.maxAttendeesPerEvent,
+      })
       .returning({ id: workspaces.id });
     await tx.insert(memberships).values({ userId: u.id, workspaceId: w.id, role: "owner" });
     return u.id;
@@ -345,7 +353,7 @@ export async function updateWorkspaceSettings(formData: FormData) {
 
 const adminPlanSchema = z.object({
   workspaceId: z.uuid(),
-  plan: z.enum(["free", "starter", "pro", "enterprise", "one_time"]),
+  plan: z.enum(["free", "starter", "growth", "pro", "enterprise", "one_time"]),
   maxEvents: z.coerce.number().int().min(0).max(100000),
   maxAttendeesPerEvent: z.coerce.number().int().min(0).max(1000000),
   months: z.coerce.number().int().min(0).max(36),
@@ -368,4 +376,49 @@ export async function adminSetPlan(formData: FormData) {
     .where(eq(workspaces.id, d.workspaceId));
   revalidatePath("/admin");
   redirect("/admin?saved=1");
+}
+
+/* ---------------- Admin: quotes ---------------- */
+
+const adminQuoteSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  email: z.email().transform((e) => e.toLowerCase()),
+  company: z.string().trim().min(1).max(120),
+  phone: z.string().trim().max(30).default(""),
+  billing: z.enum(["monthly", "annual", "one_time"]),
+  events: z.coerce.number().int().min(1).max(10000),
+  attendees: z.coerce.number().int().min(1).max(10_000_000),
+  hours: z.coerce.number().min(0.5).max(720),
+  price: z.coerce.number().int().min(0),
+  notes: z.string().trim().max(2000).default(""),
+});
+
+/** Admin-only: record a quote prepared by hand (e.g. from an email or WhatsApp enquiry). */
+export async function adminSaveQuote(formData: FormData) {
+  await requireAdmin();
+  const parsed = adminQuoteSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) redirect("/admin/quotes?error=Fill+in+name,+email,+organization+and+price");
+  const d = parsed.data;
+  await db.insert(quoteRequests).values({
+    name: d.name,
+    email: d.email,
+    company: d.company,
+    phone: d.phone,
+    billing: d.billing,
+    eventsPerMonth: d.events,
+    attendeesPerEvent: d.attendees,
+    hoursPerEvent: Math.round(d.hours * 10),
+    notes: d.notes,
+    quotedInr: d.price,
+    source: "admin",
+  });
+  revalidatePath("/admin/quotes");
+  redirect("/admin/quotes?saved=1");
+}
+
+/** Admin-only: track a quote through the sales pipeline. */
+export async function adminSetQuoteStatus(quoteId: string, status: "new" | "contacted" | "won" | "lost") {
+  await requireAdmin();
+  await db.update(quoteRequests).set({ status }).where(eq(quoteRequests.id, quoteId));
+  revalidatePath("/admin/quotes");
 }

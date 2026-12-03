@@ -14,7 +14,7 @@ import {
 
 export const roleEnum = pgEnum("member_role", ["owner", "organizer", "moderator"]);
 
-export const planEnum = pgEnum("plan_tier", ["free", "starter", "pro", "enterprise", "one_time"]);
+export const planEnum = pgEnum("plan_tier", ["free", "starter", "pro", "enterprise", "one_time", "growth"]);
 
 export const eventStatusEnum = pgEnum("event_status", ["draft", "published", "live", "ended"]);
 
@@ -39,8 +39,8 @@ export const workspaces = pgTable("workspaces", {
   contactEmail: text("contact_email"),
   plan: planEnum("plan").default("free").notNull(),
   // Plan limits are copied onto the workspace so they can be changed per customer.
-  maxEvents: integer("max_events").default(2).notNull(),
-  maxAttendeesPerEvent: integer("max_attendees_per_event").default(100).notNull(),
+  maxEvents: integer("max_events").default(1).notNull(),
+  maxAttendeesPerEvent: integer("max_attendees_per_event").default(50).notNull(),
   planRenewsAt: timestamp("plan_renews_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
@@ -166,6 +166,29 @@ export const payments = pgTable("payments", {
   plan: planEnum("plan").notNull(),
   amountMinor: integer("amount_minor").notNull(), // paise / cents
   currency: text("currency").default("INR").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/* ---------- Sales ---------- */
+
+export const quoteStatusEnum = pgEnum("quote_status", ["new", "contacted", "won", "lost"]);
+
+/** Price requests from the public quote calculator, and quotes made by admins. */
+export const quoteRequests = pgTable("quote_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  company: text("company").notNull(),
+  phone: text("phone").default("").notNull(),
+  billing: text("billing").notNull(), // "monthly" | "annual" | "one_time"
+  eventsPerMonth: integer("events_per_month").notNull(),
+  attendeesPerEvent: integer("attendees_per_event").notNull(),
+  hoursPerEvent: integer("hours_per_event_x10").notNull(), // hours × 10, e.g. 15 = 1.5 h
+  notes: text("notes").default("").notNull(),
+  /** Price shown to the customer (INR, excl. GST); null when it needs a manual quote. */
+  quotedInr: integer("quoted_inr"),
+  source: text("source").default("website").notNull(), // "website" | "admin"
+  status: quoteStatusEnum("status").default("new").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
