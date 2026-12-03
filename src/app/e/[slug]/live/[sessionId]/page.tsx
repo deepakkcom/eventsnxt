@@ -1,0 +1,117 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { resolveStageAccess } from "@/lib/access";
+import LiveStage from "@/components/LiveStage";
+import KeynotePlayer from "@/components/KeynotePlayer";
+
+type Props = {
+  params: Promise<{ slug: string; sessionId: string }>;
+  searchParams: Promise<{ t?: string; speaker?: string; host?: string; room?: string }>;
+};
+
+export default async function LivePage({ params, searchParams }: Props) {
+  const { slug, sessionId } = await params;
+  const { room: roomParam, ...creds } = await searchParams;
+
+  const access = await resolveStageAccess(sessionId, creds);
+  if (!access || access.event.slug !== slug) notFound();
+
+  if (!access.role) {
+    return (
+      <main className="mx-auto max-w-lg px-6 py-20 text-center">
+        <div className="card">
+          <h1 className="text-xl font-bold">You can&apos;t join this session yet</h1>
+          <p className="mt-2 text-slate-600">
+            Use your personal link from the registration email. Sessions open when the organizer starts the event.
+          </p>
+          <Link href={`/e/${slug}`} className="btn-primary mt-6">Event page</Link>
+        </div>
+      </main>
+    );
+  }
+
+  const { session, event, role, rooms } = access;
+  const qs = new URLSearchParams(Object.entries(creds).filter(([, v]) => v) as [string, string][]);
+  const lobbyHref = creds.t ? `/e/${slug}/join?t=${creds.t}` : `/dashboard/events/${event.id}`;
+
+  const header = (
+    <header className="flex items-center justify-between border-b border-slate-800 bg-slate-950 px-4 py-2 text-sm text-slate-300">
+      <div>
+        <span className="font-semibold text-white">{session.title}</span>
+        <span className="ml-2 capitalize text-slate-500">{session.type}</span>
+      </div>
+      <div className="flex items-center gap-3">
+        <span className="rounded bg-slate-800 px-2 py-0.5 text-xs capitalize">{role}</span>
+        <Link href={lobbyHref} className="hover:text-white">Leave</Link>
+      </div>
+    </header>
+  );
+
+  // Keynote attendees watch the Mux broadcast once it's enabled.
+  if (session.type === "keynote" && role === "attendee" && session.muxPlaybackId) {
+    return (
+      <div className="min-h-screen bg-slate-950">
+        {header}
+        <main className="mx-auto max-w-5xl p-4">
+          <KeynotePlayer playbackId={session.muxPlaybackId} title={session.title} />
+          <p className="mt-3 text-sm text-slate-400">{event.title}</p>
+        </main>
+      </div>
+    );
+  }
+
+  // Breakouts: pick a room first.
+  if (session.type === "breakout") {
+    const current = rooms.find((r) => r.id === roomParam);
+    if (!current) {
+      return (
+        <div className="min-h-screen bg-slate-950 text-white">
+          {header}
+          <main className="mx-auto max-w-3xl p-6">
+            <h1 className="text-2xl font-bold">Choose a breakout room</h1>
+            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+              {rooms.map((r) => {
+                const q = new URLSearchParams(qs);
+                q.set("room", r.id);
+                return (
+                  <Link key={r.id} href={`?${q}`} className="rounded-xl border border-slate-700 p-5 hover:border-indigo-400">
+                    <p className="font-semibold">{r.name}</p>
+                    <p className="text-sm text-slate-400">Up to {r.capacity} people</p>
+                  </Link>
+                );
+              })}
+            </div>
+          </main>
+        </div>
+      );
+    }
+    const back = new URLSearchParams(qs);
+    return (
+      <div className="flex h-screen flex-col bg-slate-950">
+        {header}
+        <div className="flex items-center gap-3 bg-slate-900 px-4 py-1 text-xs text-slate-400">
+          <span>{current.name}</span>
+          <Link href={`?${back}`} className="text-indigo-300">Switch room</Link>
+        </div>
+        <div className="flex-1">
+          <LiveStage key={current.id} sessionId={session.id} roomId={current.id} creds={creds} askName={role !== "attendee"} />
+        </div>
+      </div>
+    );
+  }
+
+  // Webinar, panel, or keynote (hosts/speakers, or before broadcast is enabled): the single stage room.
+  const stage = rooms[0];
+  return (
+    <div className="flex h-screen flex-col bg-slate-950">
+      {header}
+      <div className="flex-1">
+        {stage ? (
+          <LiveStage sessionId={session.id} roomId={stage.id} creds={creds} askName={role !== "attendee"} />
+        ) : (
+          <p className="p-8 text-slate-400">This session has no stage room.</p>
+        )}
+      </div>
+    </div>
+  );
+}

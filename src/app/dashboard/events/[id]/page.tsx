@@ -1,0 +1,258 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { asc, desc, eq, inArray } from "drizzle-orm";
+import { db, events, registrations, rooms, sessions } from "@/db";
+import { assertMember, requireUser } from "@/lib/auth";
+import { createSpeakerKey } from "@/lib/livekit";
+import { MUX_RTMP_URL } from "@/lib/mux";
+import { appUrl, fmtDateTime, toLocalInput } from "@/lib/util";
+import {
+  addBreakoutRoom,
+  addSession,
+  deleteSession,
+  enableKeynoteBroadcast,
+  setEventStatus,
+  setRegistrationStatus,
+} from "@/app/actions";
+
+const TYPE_HELP: Record<string, string> = {
+  webinar: "Presenters on stage, audience watches and chats",
+  panel: "Several speakers + moderator, audience watches and chats",
+  keynote: "Broadcast to large audiences via Mux (HLS)",
+  breakout: "Parallel rooms where everyone can talk",
+};
+
+type Status = "draft" | "published" | "live" | "ended";
+const NEXT_STEPS: Record<Status, [Status, string][]> = {
+  draft: [["published", "Publish & open registration"]],
+  published: [["live", "Go live"], ["draft", "Unpublish"]],
+  live: [["ended", "End event"]],
+  ended: [["published", "Reopen"]],
+};
+
+export default async function EventAdmin({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const { id } = await params;
+  const { error } = await searchParams;
+  const { user } = await requireUser();
+
+  const [event] = await db.select().from(events).where(eq(events.id, id)).limit(1);
+  if (!event) notFound();
+  await assertMember(user.id, event.workspaceId);
+
+  const sessionRows = await db.select().from(sessions).where(eq(sessions.eventId, id)).orderBy(asc(sessions.startsAt));
+  const roomRows = sessionRows.length
+    ? await db.select().from(rooms).where(inArray(rooms.sessionId, sessionRows.map((s) => s.id))).orderBy(asc(rooms.name))
+    : [];
+  const regs = await db.select().from(registrations).where(eq(registrations.eventId, id)).orderBy(desc(registrations.createdAt));
+
+  const speakerKeys = Object.fromEntries(
+    await Promise.all(sessionRows.map(async (s) => [s.id, await createSpeakerKey(s.id)] as const)),
+  );
+
+  const publicUrl = `${appUrl()}/e/${event.slug}`;
+  const attended = regs.filter((r) => r.attendedAt).length;
+  const sources = Object.entries(
+    regs.reduce<Record<string, number>>((acc, r) => {
+      const k = r.utmSource || (r.referredBy ? `referral` : "direct");
+      acc[k] = (acc[k] ?? 0) + 1;
+      return acc;
+    }, {}),
+  ).sort((a, b) => b[1] - a[1]);
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <Link href="/dashboard" className="text-sm text-slate-500">← Events</Link>
+          <h1 className="mt-1 text-2xl font-bold">{event.title}</h1>
+          <p className="text-sm text-slate-600">
+            {fmtDateTime(event.startsAt, event.timezone)} – {fmtDateTime(event.endsAt, event.timezone)} ({event.timezone})
+          </p>
+          <p className="mt-1 text-sm">
+            Public page:{" "}
+            <a href={publicUrl} className="text-indigo-600" target="_blank">{publicUrl}</a>
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="badge">{event.status}</span>
+          {NEXT_STEPS[event.status].map(([s, label]) => (
+            <form key={s} action={setEventStatus.bind(null, event.id, s)}>
+              <button className={s === "live" ? "btn-primary" : "btn-secondary"}>{label}</button>
+            </form>
+          ))}
+        </div>
+      </div>
+
+      {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+
+      <div className="grid gap-4 sm:grid-cols-4">
+        <Stat label="Registered" value={regs.length} />
+        <Stat label="Pending approval" value={regs.filter((r) => r.status === "pending").length} />
+        <Stat label="Attended" value={attended} />
+        <Stat label="Attendance rate" value={regs.length ? `${Math.round((attended / regs.length) * 100)}%` : "—"} />
+      </div>
+
+      {/* Agenda */}
+      <section className="grid gap-6 lg:grid-cols-3">
+        <div className="space-y-4 lg:col-span-2">
+          <h2 className="text-lg font-semibold">Agenda</h2>
+          {sessionRows.length === 0 && <p className="card text-sm text-slate-600">Add your first session.</p>}
+          {sessionRows.map((s) => {
+            const sRooms = roomRows.filter((r) => r.sessionId === s.id);
+            const speakerUrl = `${appUrl()}/e/${event.slug}/live/${s.id}?speaker=${speakerKeys[s.id]}`;
+            return (
+              <div key={s.id} className="card space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="badge capitalize">{s.type}</span>
+                      <span className="text-xs text-slate-500">{s.track}</span>
+                    </div>
+                    <h3 className="mt-1 font-semibold">{s.title}</h3>
+                    <p className="text-sm text-slate-600">
+                      {fmtDateTime(s.startsAt, event.timezone)} · {TYPE_HELP[s.type]}
+                    </p>
+                    {s.speakers && <p className="text-sm text-slate-600">Speakers: {s.speakers}</p>}
+                  </div>
+                  <form action={deleteSession.bind(null, event.id, s.id)}>
+                    <button className="text-xs text-red-600">Delete</button>
+                  </form>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <Link href={`/e/${event.slug}/live/${s.id}?host=1`} className="btn-primary" target="_blank">
+                    Join as host
+                  </Link>
+                  <details className="text-sm">
+                    <summary className="btn-secondary cursor-pointer">Speaker invite link</summary>
+                    <input readOnly value={speakerUrl} className="input mt-2 font-mono text-xs" />
+                    <p className="mt-1 text-xs text-slate-500">Speakers can talk on stage. Valid for 30 days.</p>
+                  </details>
+                </div>
+
+                {s.type === "breakout" && (
+                  <div>
+                    <p className="text-sm font-medium">Rooms ({sRooms.length})</p>
+                    <div className="mt-1 flex flex-wrap gap-2">
+                      {sRooms.map((r) => <span key={r.id} className="badge">{r.name}</span>)}
+                    </div>
+                    <form action={addBreakoutRoom.bind(null, event.id, s.id)} className="mt-2 flex gap-2">
+                      <input name="name" placeholder="Room name, e.g. Climate data" className="input max-w-xs" />
+                      <button className="btn-secondary">Add room</button>
+                    </form>
+                  </div>
+                )}
+
+                {s.type === "keynote" && (
+                  <div className="rounded-lg bg-slate-50 p-3 text-sm">
+                    {s.muxPlaybackId ? (
+                      <div className="space-y-1">
+                        <p className="font-medium">Broadcast enabled</p>
+                        <p>Stream from OBS or any encoder to:</p>
+                        <p className="font-mono text-xs">Server: {MUX_RTMP_URL}</p>
+                        <details>
+                          <summary className="cursor-pointer text-xs text-indigo-600">Show stream key (keep secret)</summary>
+                          <p className="font-mono text-xs">{s.muxStreamKey}</p>
+                        </details>
+                        <p className="text-xs text-slate-500">The recording is saved in Mux for replays.</p>
+                      </div>
+                    ) : (
+                      <form action={enableKeynoteBroadcast.bind(null, event.id, s.id)} className="flex items-center gap-3">
+                        <span>Not broadcasting yet: attendees will see the LiveKit stage instead.</span>
+                        <button className="btn-secondary">Enable broadcast</button>
+                      </form>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div>
+          <h2 className="text-lg font-semibold">Add session</h2>
+          <form action={addSession.bind(null, event.id)} className="card mt-3 space-y-3">
+            <div><label className="label">Title</label><input name="title" className="input" required /></div>
+            <div>
+              <label className="label">Format</label>
+              <select name="type" className="input">
+                <option value="webinar">Webinar / talk</option>
+                <option value="panel">Panel discussion</option>
+                <option value="keynote">Keynote</option>
+                <option value="breakout">Breakout rooms</option>
+              </select>
+            </div>
+            <div><label className="label">Track</label><input name="track" defaultValue="Main stage" className="input" /></div>
+            <div><label className="label">Starts</label><input name="startsAt" type="datetime-local" defaultValue={toLocalInput(event.startsAt, event.timezone)} className="input" required /></div>
+            <div><label className="label">Ends</label><input name="endsAt" type="datetime-local" defaultValue={toLocalInput(event.endsAt, event.timezone)} className="input" required /></div>
+            <div><label className="label">Speakers</label><input name="speakers" placeholder="Comma-separated names" className="input" /></div>
+            <div><label className="label">Breakout rooms (breakouts only)</label><input name="breakoutRooms" type="number" min={1} max={50} defaultValue={4} className="input" /></div>
+            <button className="btn-primary w-full">Add session</button>
+            <p className="text-xs text-slate-500">Times in {event.timezone}.</p>
+          </form>
+        </div>
+      </section>
+
+      {/* Audience */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Registrations</h2>
+          <a href={`/dashboard/events/${event.id}/export`} className="btn-secondary">Export CSV</a>
+        </div>
+        {sources.length > 0 && (
+          <p className="text-sm text-slate-600">
+            Sources: {sources.map(([k, v]) => `${k} (${v})`).join(" · ")}
+          </p>
+        )}
+        <div className="card overflow-x-auto p-0">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+              <tr>
+                <th className="p-3">Name</th><th className="p-3">Email</th><th className="p-3">Organization</th>
+                <th className="p-3">Source</th><th className="p-3">Status</th><th className="p-3">Attended</th><th className="p-3" />
+              </tr>
+            </thead>
+            <tbody>
+              {regs.length === 0 && (
+                <tr><td colSpan={7} className="p-3 text-slate-500">No registrations yet. Publish the event and share the public page.</td></tr>
+              )}
+              {regs.map((r) => (
+                <tr key={r.id} className="border-b border-slate-100">
+                  <td className="p-3">{r.name}</td>
+                  <td className="p-3">{r.email}</td>
+                  <td className="p-3">{r.organization}</td>
+                  <td className="p-3">{r.utmSource ?? (r.referredBy ? "referral" : "direct")}</td>
+                  <td className="p-3"><span className="badge">{r.status}</span></td>
+                  <td className="p-3">{r.attendedAt ? "Yes" : "—"}</td>
+                  <td className="p-3">
+                    {r.status === "pending" && (
+                      <div className="flex gap-2">
+                        <form action={setRegistrationStatus.bind(null, event.id, r.id, "approved")}><button className="text-indigo-600">Approve</button></form>
+                        <form action={setRegistrationStatus.bind(null, event.id, r.id, "rejected")}><button className="text-red-600">Reject</button></form>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string | number }) {
+  return (
+    <div className="card">
+      <p className="text-sm text-slate-500">{label}</p>
+      <p className="mt-1 text-2xl font-bold">{value}</p>
+    </div>
+  );
+}

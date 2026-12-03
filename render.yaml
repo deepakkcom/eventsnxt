@@ -1,0 +1,50 @@
+# Render Blueprint: one Starter web service ($7/mo) + one Basic-256mb Postgres ($6/mo).
+# In Render: New > Blueprint > pick this repo. Fill in the "sync: false" values when prompted.
+services:
+  - type: web
+    name: eventsphere
+    runtime: node
+    plan: starter            # use "free" while building (sleeps after 15 min idle)
+    region: singapore        # closest Render region to India
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start:render   # applies DB migrations, then starts Next.js
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: eventsphere-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: APP_URL           # e.g. https://events.yourcompany.com (defaults to the onrender.com URL)
+        sync: false
+      # Live video (LiveKit Cloud, free Build plan to start)
+      - key: NEXT_PUBLIC_LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
+      # Keynote broadcast (Mux, pay as you go) - optional
+      - key: MUX_TOKEN_ID
+        sync: false
+      - key: MUX_TOKEN_SECRET
+        sync: false
+      # Email (Resend) - optional; without it, emails are written to the logs
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      # Payments (Razorpay) - optional until you start charging
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+
+databases:
+  - name: eventsphere-db
+    plan: basic-256mb
+    region: singapore
+    postgresMajorVersion: "16"
