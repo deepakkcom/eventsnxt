@@ -3,10 +3,16 @@ import { count, desc, eq } from "drizzle-orm";
 import { db, events, registrations } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { fmtDateTime, TIMEZONES } from "@/lib/util";
-import { createEvent } from "../actions";
+import { createEvent, sendTestEmail } from "../actions";
+import { emailMode } from "@/lib/email";
 
-export default async function Dashboard({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { error } = await searchParams;
+export default async function Dashboard({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; emailSent?: string; emailError?: string }>;
+}) {
+  const { error, emailSent, emailError } = await searchParams;
+  const mode = emailMode();
   const { workspace } = await requireUser();
 
   const rows = await db
@@ -59,6 +65,20 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <button className="btn-primary w-full">Create event</button>
         </form>
         <p className="mt-2 text-xs text-slate-500">Start and end times are read in the time zone you pick.</p>
+
+        <h2 className="mt-8 text-lg font-semibold">Email</h2>
+        <div className="card mt-3 space-y-3 text-sm">
+          <p className="text-slate-600">
+            {mode === "smtp" && "Sending through your mail server (SMTP)."}
+            {mode === "resend" && "Sending through Resend."}
+            {mode === "log" && "Not set up yet: emails are written to the server logs instead of being sent."}
+          </p>
+          {emailSent && <p className="rounded-lg bg-green-50 p-3 text-green-700">Test email sent to {emailSent}. Check your inbox (and spam folder).</p>}
+          {emailError && <p className="rounded-lg bg-red-50 p-3 text-red-700">Sending failed: {emailError}</p>}
+          <form action={sendTestEmail}>
+            <button className="btn-secondary w-full">Send me a test email</button>
+          </form>
+        </div>
       </section>
     </div>
   );

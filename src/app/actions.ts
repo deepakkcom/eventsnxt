@@ -257,3 +257,22 @@ export async function register(slug: string, formData: FormData) {
   await sendEmail(d.email, `Registration received: ${e.event.title}`, `<p>Thanks! The organizer will review your registration for <strong>${e.event.title}</strong> and email you a join link.</p>`);
   redirect(`/e/${slug}/registered?pending=1`);
 }
+
+/* ---------------- Email check ---------------- */
+
+/** Sends a test email to the signed-in organizer so they can confirm the mail settings work. */
+export async function sendTestEmail() {
+  const { user } = await requireUser();
+  try {
+    await sendEmail(
+      user.email,
+      "EventsNxt test email",
+      `<p>Hi ${user.name},</p><p>Your EventsNxt email settings are working. Attendees will receive their join links from this address.</p>`,
+      true,
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    redirect(`/dashboard?emailError=${encodeURIComponent(msg.slice(0, 200))}`);
+  }
+  redirect(`/dashboard?emailSent=${encodeURIComponent(user.email)}`);
+}

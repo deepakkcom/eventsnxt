@@ -32,10 +32,19 @@ services:
         sync: false
       - key: MUX_TOKEN_SECRET
         sync: false
-      # Email (Resend) - optional; without it, emails are written to the logs
-      - key: RESEND_API_KEY
+      # Email via your mailbox (e.g. GoDaddy): smtpout.secureserver.net, port 465
+      - key: SMTP_HOST
         sync: false
-      - key: EMAIL_FROM
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: EMAIL_FROM        # optional, e.g. "EventsNxt <events@eventsnxt.com>" (must match SMTP_USER for GoDaddy)
+        sync: false
+      # Or email via Resend - optional; without SMTP or Resend, emails are written to the logs
+      - key: RESEND_API_KEY
         sync: false
       # Payments (Razorpay) - optional until you start charging
       - key: RAZORPAY_KEY_ID

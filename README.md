@@ -26,7 +26,7 @@ Built to launch on about **$13/month** (Render Starter web service + Basic Postg
 - **Postgres** with Drizzle ORM (SQL migrations in `drizzle/`)
 - **LiveKit Cloud** for interactive video (free Build plan to start)
 - **Mux** for keynote broadcast (pay as you go)
-- **Resend** for email (optional: without a key, emails are printed to the logs)
+- **Email** through your own mailbox over SMTP (e.g. GoDaddy) or Resend; without either, emails are printed to the logs
 - **Razorpay** for payments in INR (optional until you start charging)
 
 ## Run locally
@@ -50,7 +50,7 @@ Without LiveKit keys everything works except joining video rooms, which shows a 
 3. When prompted, paste the keys you have (all can be added later under **Environment**):
    - `NEXT_PUBLIC_LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`: from a free project at cloud.livekit.io
    - `MUX_TOKEN_ID`, `MUX_TOKEN_SECRET`: from dashboard.mux.com (access token with Mux Video read/write)
-   - `RESEND_API_KEY`, `EMAIL_FROM`: from resend.com (verify your sending domain)
+   - Email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` for your mailbox (see **Email** below), or `RESEND_API_KEY`
    - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`: start with **test mode** keys
    - `APP_URL`: leave empty to use the `onrender.com` address, or set your custom domain
 4. Deploy. Migrations run automatically on every start (`npm run start:render`).
@@ -68,6 +68,19 @@ Render dashboard. No code changes needed.
   to eventsnxt.com, for any of them that point at Render.
 - The Render service and database keep their original names (`eventsphere`, `eventsphere-db`); renaming them in
   `render.yaml` could make Render create a new, empty database.
+
+## Email
+
+The app sends registration confirmations and join links. It uses SMTP when `SMTP_HOST` is set, otherwise Resend,
+otherwise it writes emails to the logs. After changing settings, use **Send me a test email** on the dashboard.
+
+| Mailbox | SMTP_HOST | SMTP_PORT | Notes |
+|---|---|---|---|
+| GoDaddy Professional Email | `smtpout.secureserver.net` | `465` | Username and password of the mailbox |
+| Microsoft 365 from GoDaddy | `smtp.office365.com` | `587` | Turn on **SMTP Authentication** for the user in GoDaddy's Email & Office Dashboard first |
+
+Mailbox providers limit how many emails you can send per day, and reject messages whose "from" address differs from
+the signed-in mailbox. That's fine for early events; move to a sending service (Resend, Amazon SES) before large ones.
 
 ## How a typical event runs
 
