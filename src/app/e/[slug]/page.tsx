@@ -76,6 +76,12 @@ export default async function PublicEvent({ params, searchParams }: Props) {
             ) : (
               <p className="mt-3 text-sm text-slate-600">Registration is closed.</p>
             )}
+            {workspace.contactEmail && (
+              <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">
+                Questions about this event?{" "}
+                <a href={`mailto:${workspace.contactEmail}`} className="text-indigo-600">Contact {workspace.name}</a>
+              </p>
+            )}
           </div>
         </aside>
       </div>

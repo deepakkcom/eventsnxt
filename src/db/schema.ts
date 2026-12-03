@@ -35,6 +35,8 @@ export const workspaces = pgTable("workspaces", {
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
   brandColor: text("brand_color").default("#4f46e5").notNull(),
+  /** Where attendees' replies go (Reply-To on event emails); shown on event pages. */
+  contactEmail: text("contact_email"),
   plan: planEnum("plan").default("free").notNull(),
   // Plan limits are copied onto the workspace so they can be changed per customer.
   maxEvents: integer("max_events").default(2).notNull(),

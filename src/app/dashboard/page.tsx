@@ -73,6 +73,12 @@ export default async function Dashboard({
             {mode === "resend" && "Sending through Resend."}
             {mode === "log" && "Not set up yet: emails are written to the server logs instead of being sent."}
           </p>
+          <p className="text-slate-600">
+            Attendee replies go to{" "}
+            {workspace.contactEmail ? <strong>{workspace.contactEmail}</strong> : <span className="text-amber-700">nobody yet</span>}
+            {" · "}
+            <a href="/dashboard/settings" className="text-indigo-600">Change</a>
+          </p>
           {emailSent && <p className="rounded-lg bg-green-50 p-3 text-green-700">Test email sent to {emailSent}. Check your inbox (and spam folder).</p>}
           {emailError && <p className="rounded-lg bg-red-50 p-3 text-red-700">Sending failed: {emailError}</p>}
           <form action={sendTestEmail}>

@@ -12,6 +12,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <div className="flex items-center gap-6">
             <Link href="/dashboard" className="font-bold">EventsNxt</Link>
             <Link href="/dashboard" className="text-sm text-slate-600 hover:text-slate-900">Events</Link>
+            <Link href="/dashboard/settings" className="text-sm text-slate-600 hover:text-slate-900">Settings</Link>
             <Link href="/dashboard/billing" className="text-sm text-slate-600 hover:text-slate-900">Billing</Link>
           </div>
           <div className="flex items-center gap-4 text-sm">

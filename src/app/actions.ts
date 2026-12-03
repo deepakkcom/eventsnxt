@@ -35,7 +35,7 @@ export async function signup(formData: FormData) {
       .returning({ id: users.id });
     const [w] = await tx
       .insert(workspaces)
-      .values({ name: company, slug: `${slugify(company)}-${shortId()}` })
+      .values({ name: company, slug: `${slugify(company)}-${shortId()}`, contactEmail: email })
       .returning({ id: workspaces.id });
     await tx.insert(memberships).values({ userId: u.id, workspaceId: w.id, role: "owner" });
     return u.id;
@@ -184,7 +184,17 @@ export async function setRegistrationStatus(eventId: string, registrationId: str
     .where(and(eq(registrations.id, registrationId), eq(registrations.eventId, eventId)))
     .returning();
   if (r && status === "approved") {
-    await sendEmail(r.email, `You're in: ${e.title}`, joinEmailHtml(e.title, e.slug, r.accessToken, e.startsAt, e.timezone));
+    const [org] = await db
+      .select({ name: workspaces.name, contactEmail: workspaces.contactEmail })
+      .from(workspaces)
+      .where(eq(workspaces.id, e.workspaceId))
+      .limit(1);
+    await sendEmail(
+      r.email,
+      `You're in: ${e.title}`,
+      joinEmailHtml(org, e.title, e.slug, r.accessToken, e.startsAt, e.timezone),
+      organizerEmailOpts(org),
+    );
   }
   revalidatePath(`/dashboard/events/${eventId}`);
 }
@@ -202,10 +212,33 @@ const regSchema = z.object({
   ref: z.string().optional(),
 });
 
-function joinEmailHtml(title: string, slug: string, accessToken: string, startsAt: Date, tz: string) {
+function esc(s: string) {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+}
+
+type Organizer = { name: string; contactEmail: string | null };
+
+/** Sender name and Reply-To for emails sent on behalf of an organizer. */
+function organizerEmailOpts(org: Organizer) {
+  return { fromName: org.name, replyTo: org.contactEmail };
+}
+
+function contactLine(org: Organizer) {
+  return org.contactEmail
+    ? `<p style="color:#64748b;font-size:13px">Questions? Reply to this email to reach ${esc(org.name)}.</p>`
+    : "";
+}
+
+function joinEmailHtml(org: Organizer, title: string, slug: string, accessToken: string, startsAt: Date, tz: string) {
   const link = `${appUrl()}/e/${slug}/join?t=${accessToken}`;
-  return `<p>You're registered for <strong>${title}</strong>, starting ${fmtDateTime(startsAt, tz)}.</p>
-<p>Your personal join link (don't share it):<br><a href="${link}">${link}</a></p>`;
+  return `<p>You're registered for <strong>${esc(title)}</strong> by ${esc(org.name)}, starting ${fmtDateTime(startsAt, tz)} (${tz}).</p>
+<p>Your personal join link (don't share it):<br><a href="${link}">${link}</a></p>
+${contactLine(org)}`;
+}
+
+function pendingEmailHtml(org: Organizer, title: string) {
+  return `<p>Thanks! ${esc(org.name)} will review your registration for <strong>${esc(title)}</strong> and email you a join link.</p>
+${contactLine(org)}`;
 }
 
 export async function register(slug: string, formData: FormData) {
@@ -251,10 +284,20 @@ export async function register(slug: string, formData: FormData) {
   if (!inserted[0]) redirect(`/e/${slug}/registered?already=1`);
 
   if (status === "approved") {
-    await sendEmail(d.email, `You're in: ${e.event.title}`, joinEmailHtml(e.event.title, slug, accessToken, e.event.startsAt, e.event.timezone));
+    await sendEmail(
+      d.email,
+      `You're in: ${e.event.title}`,
+      joinEmailHtml(e.workspace, e.event.title, slug, accessToken, e.event.startsAt, e.event.timezone),
+      organizerEmailOpts(e.workspace),
+    );
     redirect(`/e/${slug}/registered?t=${accessToken}`);
   }
-  await sendEmail(d.email, `Registration received: ${e.event.title}`, `<p>Thanks! The organizer will review your registration for <strong>${e.event.title}</strong> and email you a join link.</p>`);
+  await sendEmail(
+    d.email,
+    `Registration received: ${e.event.title}`,
+    pendingEmailHtml(e.workspace, e.event.title),
+    organizerEmailOpts(e.workspace),
+  );
   redirect(`/e/${slug}/registered?pending=1`);
 }
 
@@ -262,17 +305,37 @@ export async function register(slug: string, formData: FormData) {
 
 /** Sends a test email to the signed-in organizer so they can confirm the mail settings work. */
 export async function sendTestEmail() {
-  const { user } = await requireUser();
+  const { user, workspace } = await requireUser();
   try {
     await sendEmail(
       user.email,
       "EventsNxt test email",
-      `<p>Hi ${user.name},</p><p>Your EventsNxt email settings are working. Attendees will receive their join links from this address.</p>`,
-      true,
+      `<p>Hi ${esc(user.name)},</p><p>Your EventsNxt email settings are working.</p>
+<p>Attendee emails will show as <strong>"${esc(workspace.name)} via EventsNxt"</strong>, and replies will go to
+<strong>${esc(workspace.contactEmail ?? "(no contact email set)")}</strong>. Try replying to this email to check.</p>`,
+      { ...organizerEmailOpts(workspace), throwOnError: true },
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     redirect(`/dashboard?emailError=${encodeURIComponent(msg.slice(0, 200))}`);
   }
   redirect(`/dashboard?emailSent=${encodeURIComponent(user.email)}`);
+}
+
+/* ---------------- Workspace settings ---------------- */
+
+const settingsSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  contactEmail: z.email().transform((e) => e.toLowerCase()),
+  brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+});
+
+export async function updateWorkspaceSettings(formData: FormData) {
+  const { workspace, role } = await requireUser();
+  if (role !== "owner") redirect("/dashboard/settings?error=Only+the+workspace+owner+can+change+settings");
+  const parsed = settingsSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) redirect("/dashboard/settings?error=Check+the+name,+email+and+color");
+  await db.update(workspaces).set(parsed.data).where(eq(workspaces.id, workspace.id));
+  revalidatePath("/dashboard", "layout");
+  redirect("/dashboard/settings?saved=1");
 }
