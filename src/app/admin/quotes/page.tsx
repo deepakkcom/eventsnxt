@@ -15,6 +15,8 @@ type SP = {
   hours?: string;
   discount?: string;
   price?: string;
+  rec?: string;
+  replay?: string;
   error?: string;
   saved?: string;
 };
@@ -31,7 +33,9 @@ export default async function AdminQuotes({ searchParams }: { searchParams: Prom
   const attendees = Math.max(1, Number(sp.attendees) || 200);
   const hours = Math.max(0.5, Number(sp.hours) || 1.5);
   const discount = Math.min(50, Math.max(0, Number(sp.discount) || 0));
-  const input = { billing, events, attendees, hours };
+  const recordingMonths = Math.min(36, Math.max(0, Number(sp.rec) || 0));
+  const replayPercent = Math.min(100, Math.max(0, Number(sp.replay) || 20));
+  const input = { billing, events, attendees, hours, recordingMonths, replayPercent };
 
   const auto = quote(input);
   // Monthly-equivalent price used for margin maths.
@@ -82,6 +86,14 @@ export default async function AdminQuotes({ searchParams }: { searchParams: Prom
             </label>
           </div>
           <div className="grid grid-cols-2 gap-2">
+            <label className="block text-sm">Recordings kept (months, 0 = none)
+              <input name="rec" type="number" min={0} max={36} defaultValue={recordingMonths} className="input mt-1" />
+            </label>
+            <label className="block text-sm">Replay viewers (% of attendees)
+              <input name="replay" type="number" min={0} max={100} step={5} defaultValue={replayPercent} className="input mt-1" />
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
             <label className="block text-sm">Discount %
               <input name="discount" type="number" min={0} max={50} defaultValue={discount} className="input mt-1" />
             </label>
@@ -92,7 +104,10 @@ export default async function AdminQuotes({ searchParams }: { searchParams: Prom
           <button className="btn-primary w-full">Calculate</button>
           <p className="text-xs text-slate-500">
             Costs at ₹{INR_PER_USD}/USD: LiveKit ₹{costs.livekit.toFixed(2)} and Mux ₹{costs.mux.toFixed(2)} per
-            attendee-hour, plus Mux input ₹{costs.muxInputPerBroadcastHour.toFixed(0)} per broadcast hour.
+            attendee-hour; broadcasting ₹{costs.broadcastPerHour.toFixed(0)} per hour (LiveKit export + Mux input);
+            storage ₹{costs.storagePerHourMonth.toFixed(1)} per recorded hour per month; replays ₹
+            {costs.replayPerViewerHour.toFixed(1)} per viewer-hour. Customer add-ons: recording ₹300 per recorded hour (1
+            month storage included), ₹50 per recorded hour per extra month, ₹15 per replay viewer-hour above 20%.
           </p>
         </form>
 
@@ -132,7 +147,11 @@ export default async function AdminQuotes({ searchParams }: { searchParams: Prom
                 <tr><th className="py-1">{billing === "one_time" ? "Per event pass" : "Per month"}</th><th>LiveKit (now)</th><th>Mux broadcast</th></tr>
               </thead>
               <tbody>
-                <tr className="border-t border-slate-100"><td className="py-1">Video cost, full attendance</td><td>{fmtInr(b.full.livekitCost)}</td><td>{fmtInr(b.full.muxCost)}</td></tr>
+                <tr className="border-t border-slate-100"><td className="py-1">Live viewing, full attendance</td><td>{fmtInr(b.full.livekitCost)}</td><td>{fmtInr(b.attendeeHours * costs.mux)}</td></tr>
+                <tr className="border-t border-slate-100"><td className="py-1">Broadcasting ({events * hours} h)</td><td>—</td><td>{fmtInr(events * hours * costs.broadcastPerHour)}</td></tr>
+                <tr className="border-t border-slate-100"><td className="py-1">Recording storage{b.needsRecording ? ` (${recordingMonths} mo, steady state)` : ""}</td><td>—</td><td>{fmtInr(b.storageCost)}</td></tr>
+                <tr className="border-t border-slate-100"><td className="py-1">Replay viewing ({b.addOns.replayPct}%)</td><td>—</td><td>{fmtInr(b.full.replayCost)}</td></tr>
+                <tr className="border-t border-slate-100"><td className="py-1">Total video cost</td><td>{fmtInr(b.full.livekitCost)}</td><td>{fmtInr(b.full.muxCost)}</td></tr>
                 <tr className="border-t border-slate-100"><td className="py-1">Payment fee</td><td>{fmtInr(b.paymentFee)}</td><td>{fmtInr(b.paymentFee)}</td></tr>
                 <tr className="border-t border-slate-100 font-medium">
                   <td className="py-1">Margin, full attendance</td>
@@ -144,6 +163,17 @@ export default async function AdminQuotes({ searchParams }: { searchParams: Prom
             </table>
           )}
 
+          {b.addOns.total > 0 && (
+            <p className="text-xs text-slate-500">
+              Add-ons in the public price: recording {fmtInr(b.addOns.recording)}, extra storage {fmtInr(b.addOns.storage)}, extra
+              replay viewing {fmtInr(b.addOns.replay)} {billing === "one_time" ? "(once)" : "per month"}.
+            </p>
+          )}
+          {b.needsRecording && (
+            <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+              Recordings need broadcast mode, so judge this deal on the Mux column.
+            </p>
+          )}
           {b.needsBroadcast && (
             <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
               Sessions above 1,000 attendees exceed LiveKit Ship&apos;s concurrent limit: they need Mux broadcast (or LiveKit
@@ -164,6 +194,8 @@ export default async function AdminQuotes({ searchParams }: { searchParams: Prom
                 <input type="hidden" name="events" value={events} />
                 <input type="hidden" name="attendees" value={attendees} />
                 <input type="hidden" name="hours" value={hours} />
+                <input type="hidden" name="recordingMonths" value={recordingMonths} />
+                <input type="hidden" name="replayPercent" value={replayPercent} />
                 <input type="hidden" name="price" value={chosenCustomerPrice} />
                 <input name="name" placeholder="Contact name" className="input" required />
                 <input name="company" placeholder="Organization" className="input" required />
@@ -188,7 +220,7 @@ export default async function AdminQuotes({ searchParams }: { searchParams: Prom
             {quotes.length === 0 && <tr><td colSpan={6} className="p-3 text-slate-500">No quote requests yet.</td></tr>}
             {quotes.map((q) => {
               const h = q.hoursPerEvent / 10;
-              const reopen = `/admin/quotes?billing=${q.billing}&events=${q.eventsPerMonth}&attendees=${q.attendeesPerEvent}&hours=${h}`;
+              const reopen = `/admin/quotes?billing=${q.billing}&events=${q.eventsPerMonth}&attendees=${q.attendeesPerEvent}&hours=${h}&rec=${q.recordingMonths}&replay=${q.replayPercent}`;
               return (
                 <tr key={q.id} className="border-b border-slate-100 align-top">
                   <td className="p-3 whitespace-nowrap">
@@ -202,7 +234,9 @@ export default async function AdminQuotes({ searchParams }: { searchParams: Prom
                   </td>
                   <td className="p-3 whitespace-nowrap">
                     {q.eventsPerMonth} × {q.attendeesPerEvent.toLocaleString("en-IN")} × {h}h
-                    <div className="text-xs text-slate-500">{q.billing.replace("_", "-")}</div>
+                    <div className="text-xs text-slate-500">
+                      {q.billing.replace("_", "-")} · {q.recordingMonths ? `rec ${q.recordingMonths} mo, replay ${q.replayPercent}%` : "no recordings"}
+                    </div>
                   </td>
                   <td className="p-3 whitespace-nowrap">{q.quotedInr != null ? fmtInr(q.quotedInr) : <span className="text-amber-700">Manual</span>}</td>
                   <td className="p-3">

@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { desc, sql } from "drizzle-orm";
-import { db, workspaces } from "@/db";
+import { desc, isNotNull, sql } from "drizzle-orm";
+import { db, sessions, workspaces } from "@/db";
 import { requireAdmin } from "@/lib/admin";
 import { PLANS, type PlanKey } from "@/lib/plans";
-import { adminSetPlan } from "@/app/actions";
+import { adminDeleteExpiredRecordings, adminSetPlan } from "@/app/actions";
 import AdminPlanFields from "@/components/AdminPlanFields";
 
 export const dynamic = "force-dynamic";
@@ -12,10 +12,17 @@ export const dynamic = "force-dynamic";
 export default async function AdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; saved?: string }>;
+  searchParams: Promise<{ error?: string; saved?: string; cleaned?: string }>;
 }) {
   await requireAdmin();
-  const { error, saved } = await searchParams;
+  const { error, saved, cleaned } = await searchParams;
+  const [recordings] = await db
+    .select({
+      active: sql<number>`count(*) filter (where ${sessions.replayUntil} >= now())::int`,
+      expired: sql<number>`count(*) filter (where ${sessions.replayUntil} < now())::int`,
+    })
+    .from(sessions)
+    .where(isNotNull(sessions.replayAssetId));
 
   const rows = await db
     .select({
@@ -38,6 +45,7 @@ export default async function AdminPage({
     maxEvents: PLANS[k].maxEvents,
     maxAttendeesPerEvent: PLANS[k].maxAttendeesPerEvent,
     months: PLANS[k].interval === "month" ? 1 : PLANS[k].interval === "year" ? 12 : k === "one_time" ? 3 : 0,
+    replayMonths: PLANS[k].replayMonths,
   }));
 
   const totals = rows.reduce(
@@ -60,6 +68,19 @@ export default async function AdminPage({
       </p>
       {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {saved && <p className="mt-4 rounded-lg bg-green-50 p-3 text-sm text-green-700">Plan updated.</p>}
+      {cleaned != null && <p className="mt-4 rounded-lg bg-green-50 p-3 text-sm text-green-700">Deleted {cleaned} expired recording(s).</p>}
+
+      <div className="card mt-6 flex flex-wrap items-center justify-between gap-3 text-sm">
+        <div>
+          <p className="font-medium">Recordings</p>
+          <p className="text-slate-600">
+            {recordings.active} published replay(s) · {recordings.expired} past their replay period and still stored (costing storage).
+          </p>
+        </div>
+        <form action={adminDeleteExpiredRecordings}>
+          <button className="btn-secondary" disabled={recordings.expired === 0}>Delete expired recordings</button>
+        </form>
+      </div>
 
       <details className="card mt-6 text-sm">
         <summary className="cursor-pointer font-medium">Plan defaults (from src/lib/plans.ts)</summary>
@@ -95,11 +116,11 @@ export default async function AdminPage({
                     <input type="hidden" name="workspaceId" value={ws.id} />
                     <AdminPlanFields
                       plans={planOptions}
-                      current={{ plan: ws.plan, maxEvents: ws.maxEvents, maxAttendeesPerEvent: ws.maxAttendeesPerEvent }}
+                      current={{ plan: ws.plan, maxEvents: ws.maxEvents, maxAttendeesPerEvent: ws.maxAttendeesPerEvent, replayMonths: ws.replayMonths }}
                     />
                     <button className="btn-secondary py-1">Save</button>
                     <span className="w-full text-xs text-slate-400">
-                      {ws.planRenewsAt ? `Renews/expires ${ws.planRenewsAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}` : "No expiry set"} · Months = 0 means no expiry
+                      {ws.planRenewsAt ? `Plan renews/expires ${ws.planRenewsAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}` : "No expiry set"} · Plan months = 0 means no expiry
                     </span>
                   </form>
                 </td>

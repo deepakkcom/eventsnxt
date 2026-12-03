@@ -58,10 +58,12 @@ export default async function Lobby({
                 <h2 className="font-semibold">{s.title}</h2>
                 {s.speakers && <p className="text-sm text-slate-600">{s.speakers}</p>}
               </div>
-              {event.status === "live" && !ended ? (
+              {s.replayPlaybackId && s.replayUntil && s.replayUntil.getTime() > now && (ended || event.status === "ended") ? (
+                <Link href={`/e/${slug}/replay/${s.id}?t=${t}`} className="btn-secondary shrink-0">Watch replay</Link>
+              ) : event.status === "live" && !ended ? (
                 <Link href={`/e/${slug}/live/${s.id}?t=${t}`} className="btn-primary shrink-0">Join</Link>
               ) : (
-                <span className="text-sm text-slate-400">{ended ? "Ended" : "Not open yet"}</span>
+                <span className="text-sm text-slate-400">{ended || event.status === "ended" ? "Ended" : "Not open yet"}</span>
               )}
             </div>
           );

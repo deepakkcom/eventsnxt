@@ -3,13 +3,14 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, gt, isNotNull, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
-import { db, events, memberships, quoteRequests, registrations, rooms, sessions, users, workspaces } from "@/db";
+import { db, events, memberships, quoteRequests, registrations, rooms, sessionQuestions, sessions, users, workspaces } from "@/db";
 import { assertMember, createSession, destroySession, getUserId, requireUser } from "@/lib/auth";
 import { sendEmail } from "@/lib/email";
 import { appUrl, fmtDateTime, parseLocal, shortId, slugify, TIMEZONES, token } from "@/lib/util";
-import { createMuxLiveStream } from "@/lib/mux";
+import { createMuxLiveStream, deleteRecording, latestRecording, muxIngestUrl } from "@/lib/mux";
+import { startStageBroadcast, stopStageBroadcast } from "@/lib/livekit";
 import { isAdminEmail, requireAdmin } from "@/lib/admin";
 import { PLANS } from "@/lib/plans";
 
@@ -44,6 +45,7 @@ export async function signup(formData: FormData) {
         plan: "free",
         maxEvents: PLANS.free.maxEvents,
         maxAttendeesPerEvent: PLANS.free.maxAttendeesPerEvent,
+        replayMonths: PLANS.free.replayMonths,
       })
       .returning({ id: workspaces.id });
     await tx.insert(memberships).values({ userId: u.id, workspaceId: w.id, role: "owner" });
@@ -173,16 +175,159 @@ export async function addBreakoutRoom(eventId: string, sessionId: string, formDa
   revalidatePath(`/dashboard/events/${eventId}`);
 }
 
-/** Creates a Mux live stream for a keynote so it can be broadcast to large audiences. */
-export async function enableKeynoteBroadcast(eventId: string, sessionId: string) {
+/* ---------------- Broadcast mode ---------------- */
+
+/** Turns on broadcast mode: attendees watch through Mux (any audience size); speakers stay on the LiveKit stage. */
+export async function enableBroadcast(eventId: string, sessionId: string) {
   await loadOwnedEvent(eventId);
+  const [s] = await db.select().from(sessions).where(and(eq(sessions.id, sessionId), eq(sessions.eventId, eventId))).limit(1);
+  if (!s || s.type === "breakout") redirect(`/dashboard/events/${eventId}?error=Broadcast+mode+is+for+webinars,+panels+and+keynotes`);
+  if (s.muxLiveStreamId) return;
   const stream = await createMuxLiveStream();
-  if (!stream) redirect(`/dashboard/events/${eventId}?error=Add+MUX_TOKEN_ID+and+MUX_TOKEN_SECRET+to+enable+broadcasts`);
+  if (!stream) redirect(`/dashboard/events/${eventId}?error=Add+MUX_TOKEN_ID+and+MUX_TOKEN_SECRET+in+Render+to+use+broadcast+mode`);
   await db
     .update(sessions)
     .set({ muxLiveStreamId: stream.id, muxStreamKey: stream.streamKey, muxPlaybackId: stream.playbackId })
-    .where(and(eq(sessions.id, sessionId), eq(sessions.eventId, eventId)));
+    .where(eq(sessions.id, sessionId));
   revalidatePath(`/dashboard/events/${eventId}`);
+}
+
+/** Turns broadcast mode off again (only while not broadcasting). Recordings already made are kept. */
+export async function disableBroadcast(eventId: string, sessionId: string) {
+  await loadOwnedEvent(eventId);
+  await db
+    .update(sessions)
+    .set({ muxLiveStreamId: null, muxStreamKey: null, muxPlaybackId: null })
+    .where(and(eq(sessions.id, sessionId), eq(sessions.eventId, eventId), isNull(sessions.egressId)));
+  revalidatePath(`/dashboard/events/${eventId}`);
+}
+
+async function loadOwnedSession(sessionId: string) {
+  const userId = await getUserId();
+  if (!userId) throw new Error("Not signed in");
+  const [row] = await db
+    .select({ session: sessions, event: events })
+    .from(sessions)
+    .innerJoin(events, eq(events.id, sessions.eventId))
+    .where(eq(sessions.id, sessionId))
+    .limit(1);
+  if (!row) throw new Error("Session not found");
+  await assertMember(userId, row.event.workspaceId);
+  return row;
+}
+
+export type BroadcastResult = { ok: true } | { ok: false; error: string };
+
+/** Host action: start sending the stage to Mux. */
+export async function startBroadcast(sessionId: string): Promise<BroadcastResult> {
+  const { session, event } = await loadOwnedSession(sessionId);
+  if (!session.muxStreamKey) return { ok: false, error: "Turn on broadcast mode for this session first." };
+  if (session.egressId) return { ok: true };
+  if (event.status !== "live") return { ok: false, error: "Click Go live on the event first." };
+  const [stage] = await db.select().from(rooms).where(eq(rooms.sessionId, sessionId)).limit(1);
+  if (!stage) return { ok: false, error: "This session has no stage." };
+  try {
+    const egressId = await startStageBroadcast(stage.id, muxIngestUrl(session.muxStreamKey));
+    await db.update(sessions).set({ egressId, broadcastStartedAt: new Date() }).where(eq(sessions.id, sessionId));
+    return { ok: true };
+  } catch (err) {
+    console.error("[broadcast] start failed", err);
+    return { ok: false, error: "Couldn't start the broadcast. Make sure a speaker is on stage, then try again." };
+  }
+}
+
+/** Host action: stop the broadcast. Mux finishes the recording a few minutes later. */
+export async function stopBroadcast(sessionId: string): Promise<BroadcastResult> {
+  const { session } = await loadOwnedSession(sessionId);
+  if (session.egressId) await stopStageBroadcast(session.egressId);
+  await db.update(sessions).set({ egressId: null, broadcastStartedAt: null }).where(eq(sessions.id, sessionId));
+  return { ok: true };
+}
+
+/* ---------------- Replays ---------------- */
+
+/** Publishes the latest broadcast recording as a replay for registered attendees. */
+export async function publishReplay(eventId: string, sessionId: string) {
+  const e = await loadOwnedEvent(eventId);
+  const [s] = await db.select().from(sessions).where(and(eq(sessions.id, sessionId), eq(sessions.eventId, eventId))).limit(1);
+  if (!s?.muxLiveStreamId) redirect(`/dashboard/events/${eventId}?error=Only+broadcast+sessions+are+recorded`);
+  const [plan] = await db.select({ months: workspaces.replayMonths }).from(workspaces).where(eq(workspaces.id, e.workspaceId)).limit(1);
+  if (!plan || plan.months < 1) redirect(`/dashboard/events/${eventId}?error=Replays+aren't+included+in+your+plan.+Upgrade+or+ask+us+for+a+quote.`);
+  const rec = await latestRecording(s.muxLiveStreamId);
+  if (!rec) redirect(`/dashboard/events/${eventId}?error=No+finished+recording+yet.+Mux+needs+a+few+minutes+after+the+broadcast+stops.`);
+  const [ws] = await db.select({ months: workspaces.replayMonths }).from(workspaces).where(eq(workspaces.id, e.workspaceId)).limit(1);
+  const until = new Date();
+  until.setMonth(until.getMonth() + Math.max(1, ws?.months ?? 1));
+  await db
+    .update(sessions)
+    .set({ replayAssetId: rec.assetId, replayPlaybackId: rec.playbackId, replayUntil: until })
+    .where(eq(sessions.id, sessionId));
+  revalidatePath(`/dashboard/events/${eventId}`);
+}
+
+/** Removes a replay and deletes the recording from Mux (stops storage charges). */
+export async function removeReplay(eventId: string, sessionId: string) {
+  await loadOwnedEvent(eventId);
+  const [s] = await db.select().from(sessions).where(and(eq(sessions.id, sessionId), eq(sessions.eventId, eventId))).limit(1);
+  if (s?.replayAssetId) await deleteRecording(s.replayAssetId);
+  await db
+    .update(sessions)
+    .set({ replayAssetId: null, replayPlaybackId: null, replayUntil: null })
+    .where(eq(sessions.id, sessionId));
+  revalidatePath(`/dashboard/events/${eventId}`);
+}
+
+/** Admin: delete recordings whose replay period has ended. */
+export async function adminDeleteExpiredRecordings() {
+  await requireAdmin();
+  const expired = await db
+    .select({ id: sessions.id, assetId: sessions.replayAssetId })
+    .from(sessions)
+    .where(and(isNotNull(sessions.replayAssetId), lt(sessions.replayUntil, new Date())));
+  for (const r of expired) {
+    if (r.assetId) await deleteRecording(r.assetId);
+    await db.update(sessions).set({ replayAssetId: null, replayPlaybackId: null, replayUntil: null }).where(eq(sessions.id, r.id));
+  }
+  revalidatePath("/admin");
+  redirect(`/admin?cleaned=${expired.length}`);
+}
+
+/* ---------------- Viewer questions ---------------- */
+
+const questionSchema = z.object({ body: z.string().trim().min(2).max(500) });
+
+export type AskResult = { ok: true } | { ok: false; error: string };
+
+/** Broadcast viewers send questions to the speakers (they aren't in the LiveKit room). */
+export async function askQuestion(sessionId: string, accessToken: string, formData: FormData): Promise<AskResult> {
+  const parsed = questionSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { ok: false, error: "Type a question (2–500 characters)." };
+  const [row] = await db
+    .select({ session: sessions, event: events })
+    .from(sessions)
+    .innerJoin(events, eq(events.id, sessions.eventId))
+    .where(eq(sessions.id, sessionId))
+    .limit(1);
+  if (!row || row.event.status !== "live") return { ok: false, error: "Questions are closed." };
+  const [reg] = await db.select().from(registrations).where(eq(registrations.accessToken, accessToken)).limit(1);
+  if (!reg || reg.eventId !== row.event.id || reg.status !== "approved") return { ok: false, error: "Your join link isn't valid." };
+  // Light rate limit: 3 questions a minute per attendee.
+  const [{ n }] = await db
+    .select({ n: count() })
+    .from(sessionQuestions)
+    .where(and(eq(sessionQuestions.registrationId, reg.id), gt(sessionQuestions.createdAt, new Date(Date.now() - 60_000))));
+  if (n >= 3) return { ok: false, error: "Please wait a moment before asking again." };
+  await db.insert(sessionQuestions).values({ sessionId, registrationId: reg.id, name: reg.name, body: parsed.data.body });
+  return { ok: true };
+}
+
+/** Host: mark a viewer question answered (or not). */
+export async function setQuestionAnswered(sessionId: string, questionId: string, answered: boolean) {
+  await loadOwnedSession(sessionId);
+  await db
+    .update(sessionQuestions)
+    .set({ answered })
+    .where(and(eq(sessionQuestions.id, questionId), eq(sessionQuestions.sessionId, sessionId)));
 }
 
 export async function setRegistrationStatus(eventId: string, registrationId: string, status: "approved" | "rejected") {
@@ -357,6 +502,7 @@ const adminPlanSchema = z.object({
   maxEvents: z.coerce.number().int().min(0).max(100000),
   maxAttendeesPerEvent: z.coerce.number().int().min(0).max(1000000),
   months: z.coerce.number().int().min(0).max(36),
+  replayMonths: z.coerce.number().int().min(1).max(36).default(1),
 });
 
 /** Admin-only: set a workspace's plan and limits by hand (e.g. invoiced enterprise customers). */
@@ -371,6 +517,7 @@ export async function adminSetPlan(formData: FormData) {
       plan: d.plan,
       maxEvents: d.maxEvents,
       maxAttendeesPerEvent: d.maxAttendeesPerEvent,
+      replayMonths: d.replayMonths,
       planRenewsAt: d.months > 0 ? new Date(Date.now() + d.months * 31 * 86400_000) : null,
     })
     .where(eq(workspaces.id, d.workspaceId));
@@ -390,6 +537,8 @@ const adminQuoteSchema = z.object({
   attendees: z.coerce.number().int().min(1).max(10_000_000),
   hours: z.coerce.number().min(0.5).max(720),
   price: z.coerce.number().int().min(0),
+  recordingMonths: z.coerce.number().int().min(0).max(36).default(0),
+  replayPercent: z.coerce.number().int().min(0).max(100).default(20),
   notes: z.string().trim().max(2000).default(""),
 });
 
@@ -408,6 +557,8 @@ export async function adminSaveQuote(formData: FormData) {
     eventsPerMonth: d.events,
     attendeesPerEvent: d.attendees,
     hoursPerEvent: Math.round(d.hours * 10),
+    recordingMonths: d.recordingMonths,
+    replayPercent: d.replayPercent,
     notes: d.notes,
     quotedInr: d.price,
     source: "admin",

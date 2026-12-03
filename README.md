@@ -15,7 +15,9 @@ Built to launch on about **$13/month** (Render Starter web service + Basic Postg
 | Registration & acquisition | Branded public event page, capacity limits, manual approval, duplicate protection, UTM + `?ref=` tracking, join emails, CSV export |
 | Webinars & talks | LiveKit stage: hosts and speakers present (camera, mic, screen share); attendees watch and chat |
 | Panel discussions | Same stage with several speakers via **speaker invite links** (no account needed) |
-| Keynotes | One click creates a **Mux** live stream; attendees watch HLS at any scale; recording saved for replay |
+| Keynotes | Main-stage talks, ideally in broadcast mode |
+| Broadcast mode | Any webinar, panel or keynote: speakers stay on the LiveKit stage, the host clicks **Start broadcast** and attendees watch through **Mux** at any audience size (no 1,000-connection cap); attendees send questions, which hosts see beside the stage |
+| Recordings & replays | Every broadcast is recorded by Mux; organizers publish a replay that registered attendees watch from their lobby until it expires (plan setting); expired recordings can be deleted from Admin |
 | Breakout rooms | Any number of rooms per session; attendees pick a room, everyone can talk, switch rooms anytime |
 | Attendee lobby | Personal join link per attendee; attendance is recorded when they join |
 | Analytics | Registered, pending, attended, attendance rate, registrations by source |
@@ -109,6 +111,23 @@ drizzle/                        SQL migrations
 render.yaml                     Render Blueprint
 ```
 
+## Broadcast mode
+
+Use it for audiences above ~300 (cheaper per viewer) and always above 1,000 (LiveKit Ship's connection limit), or
+whenever you want a recording.
+
+1. On the session card: **Turn on broadcast mode** (needs `MUX_TOKEN_ID` / `MUX_TOKEN_SECRET`).
+2. On the day, the host joins the stage and clicks **Start broadcast**. LiveKit sends the speakers (speaker layout)
+   to Mux; attendees' pages switch to the stream within ~20 seconds. Questions appear in the panel on the right.
+3. **Stop broadcast** when done. A few minutes later, click **Publish replay** on the session card.
+
+Attendees in broadcast sessions never connect to LiveKit, so LiveKit carries only the speakers. Costs: LiveKit export
+(~$0.02/min) + Mux input (~$0.031/min) per broadcast minute, Mux delivery per viewer-minute, and Mux storage
+(~$0.003/min/month) for kept recordings. Replays need a plan with replay months (Growth, Pro, Single event pass,
+Enterprise); Starter and the free trial don't include them.
+
+Stand-in OBS streaming still works: the session card shows the Mux server and stream key.
+
 ## Who can do what on a stage
 
 | Role | How they join | Webinar / panel / keynote | Breakout |
@@ -146,14 +165,16 @@ attendee-hour on LiveKit and ₹5.70 on Mux broadcast, at ₹95/USD (`PRICING_IN
 about ₹20–22 per included attendee-hour, keeping ~55–60% margin if every attendee watches every minute and ~80%+
 at typical attendance (half attend, watching three-quarters).
 
-**Instant quotes** (`/pricing#quote`): visitors enter events, attendees, hours and billing and see a price. The
-formula assumes full attendance, charges ₹22.22 per attendee-hour up to 3,000 a month and ₹21 up to 10,000, with a
-₹9,999 minimum; annual billing charges 10 months for 12. If a standard plan covers the usage, that plan's price is
+**Instant quotes** (`/pricing#quote`): visitors enter events, attendees, hours, billing, how long to keep
+recordings and how many attendees will watch replays, and see a price. The formula assumes full attendance, charges
+₹22.22 per attendee-hour up to 3,000 a month and ₹21 up to 10,000, with a ₹9,999 minimum; annual billing charges
+10 months for 12. Recordings add ₹300 per recorded hour (covers broadcasting; first month of storage included),
+₹50 per recorded hour for each extra month kept, and ₹15 per replay viewer-hour beyond 20% of live attendee-hours. If a standard plan covers the usage, that plan's price is
 shown. Sessions over 1,000 attendees or more than 10,000 attendee-hours get "we'll quote you personally". Every
 request is saved, and admins plus the customer get an email.
 
-**Admin quote tool** (`/admin/quotes`): the same calculator with costs, payment fees and margins for LiveKit and
-Mux, a discount or manual price, a warning below 55% margin, saving quotes from email/WhatsApp enquiries, and a
+**Admin quote tool** (`/admin/quotes`): the same calculator with costs (live viewing, broadcasting, recording
+storage, replay viewing), payment fees and margins for LiveKit and Mux, a discount or manual price, a warning below 55% margin, saving quotes from email/WhatsApp enquiries, and a
 list of all requests with status (new / contacted / won / lost).
 
 To change prices, edit `src/lib/plans.ts` (and the rate tiers in `src/lib/pricing.ts` to match). Limits are copied
@@ -162,9 +183,9 @@ onto a workspace when a plan is bought, so a single customer can also be adjuste
 ## Suggested next steps
 
 - Moderated Q&A with upvoting and live polls (LiveKit data messages)
-- Send the LiveKit panel stage to Mux automatically (LiveKit Egress → RTMP), so panels can also scale to big audiences
 - Razorpay Subscriptions for automatic renewal, GST invoices, and a Stripe option for international customers
 - Team invitations and roles, custom branding (logo, colors) and custom domains per workspace
-- Replays page using Mux recordings, captions and AI session summaries
+- Captions and AI session summaries for replays
+- Track attendee-hours per workspace for overage billing
 - Reminder emails (a Render cron job), calendar invites (.ics), and CRM export
 - Enterprise SSO (e.g. WorkOS) and audit logs

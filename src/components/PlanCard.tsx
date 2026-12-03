@@ -29,7 +29,7 @@ export default function PlanCard({
           <>
             <li>Large audiences and multi-day events</li>
             <li>Custom limits and invoicing</li>
-            <li>SSO and dedicated support</li>
+            <li>Longer replay storage, SSO and dedicated support</li>
           </>
         ) : (
           <>
@@ -40,6 +40,11 @@ export default function PlanCard({
             <li>Up to {p.maxAttendeesPerEvent.toLocaleString("en-IN")} attendees per event</li>
             <li>Up to {p.hoursPerEvent} hours per event</li>
             <li>Webinars, panels, keynotes, breakout rooms</li>
+            <li>
+              {p.replayMonths > 0
+                ? `Recordings and replays kept ${p.replayMonths} ${p.replayMonths === 1 ? "month" : "months"}`
+                : "Recordings and replays: add-on (get a quote)"}
+            </li>
           </>
         )}
       </ul>

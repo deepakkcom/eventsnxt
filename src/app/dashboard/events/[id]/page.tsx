@@ -11,7 +11,10 @@ import {
   addBreakoutRoom,
   addSession,
   deleteSession,
-  enableKeynoteBroadcast,
+  enableBroadcast,
+  disableBroadcast,
+  publishReplay,
+  removeReplay,
   setEventStatus,
   setRegistrationStatus,
 } from "@/app/actions";
@@ -19,7 +22,7 @@ import {
 const TYPE_HELP: Record<string, string> = {
   webinar: "Presenters on stage, audience watches and chats",
   panel: "Several speakers + moderator, audience watches and chats",
-  keynote: "Broadcast to large audiences via Mux (HLS)",
+  keynote: "Main-stage talk, ideal for broadcast mode",
   breakout: "Parallel rooms where everyone can talk",
 };
 
@@ -150,23 +153,57 @@ export default async function EventAdmin({
                   </div>
                 )}
 
-                {s.type === "keynote" && (
+                {s.type !== "breakout" && (
                   <div className="rounded-lg bg-slate-50 p-3 text-sm">
-                    {s.muxPlaybackId ? (
-                      <div className="space-y-1">
-                        <p className="font-medium">Broadcast enabled</p>
-                        <p>Stream from OBS or any encoder to:</p>
-                        <p className="font-mono text-xs">Server: {MUX_RTMP_URL}</p>
+                    {s.muxLiveStreamId ? (
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium">Broadcast mode on</span>
+                          {s.egressId ? (
+                            <span className="rounded-full bg-red-500 px-2 py-0.5 text-xs font-semibold text-white">Broadcasting</span>
+                          ) : (
+                            <span className="badge">Not broadcasting</span>
+                          )}
+                        </div>
+                        <p className="text-slate-600">
+                          Attendees watch the stream (any audience size) and send questions; speakers present on the stage. The
+                          host starts and stops the broadcast from the stage. Each broadcast is recorded.
+                        </p>
                         <details>
-                          <summary className="cursor-pointer text-xs text-indigo-600">Show stream key (keep secret)</summary>
-                          <p className="font-mono text-xs">{s.muxStreamKey}</p>
+                          <summary className="cursor-pointer text-xs text-indigo-600">Stream from OBS or an encoder instead</summary>
+                          <p className="mt-1 font-mono text-xs">Server: {MUX_RTMP_URL}</p>
+                          <p className="font-mono text-xs">Stream key: {s.muxStreamKey}</p>
                         </details>
-                        <p className="text-xs text-slate-500">The recording is saved in Mux for replays.</p>
+                        <div className="border-t border-slate-200 pt-2">
+                          {s.replayPlaybackId ? (
+                            <div className="flex flex-wrap items-center gap-3">
+                              <span>
+                                Replay published until{" "}
+                                {s.replayUntil?.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+                              </span>
+                              <form action={publishReplay.bind(null, event.id, s.id)}><button className="text-xs text-indigo-600">Use latest recording</button></form>
+                              <form action={removeReplay.bind(null, event.id, s.id)}><button className="text-xs text-red-600">Remove replay and delete recording</button></form>
+                            </div>
+                          ) : (
+                            <form action={publishReplay.bind(null, event.id, s.id)} className="flex flex-wrap items-center gap-3">
+                              <span className="text-slate-600">After the broadcast, publish the recording as a replay for registered attendees.</span>
+                              <button className="btn-secondary py-1">Publish replay</button>
+                            </form>
+                          )}
+                        </div>
+                        {!s.egressId && !s.replayPlaybackId && (
+                          <form action={disableBroadcast.bind(null, event.id, s.id)}>
+                            <button className="text-xs text-slate-500 hover:text-slate-800">Turn broadcast mode off</button>
+                          </form>
+                        )}
                       </div>
                     ) : (
-                      <form action={enableKeynoteBroadcast.bind(null, event.id, s.id)} className="flex items-center gap-3">
-                        <span>Not broadcasting yet: attendees will see the LiveKit stage instead.</span>
-                        <button className="btn-secondary">Enable broadcast</button>
+                      <form action={enableBroadcast.bind(null, event.id, s.id)} className="flex flex-wrap items-center justify-between gap-3">
+                        <span className="text-slate-600">
+                          <strong>Broadcast mode</strong>: for audiences over 1,000, or to record and offer a replay. Attendees watch
+                          a stream instead of joining the stage.
+                        </span>
+                        <button className="btn-secondary py-1">Turn on broadcast mode</button>
                       </form>
                     )}
                   </div>

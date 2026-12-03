@@ -1,5 +1,5 @@
 import "server-only";
-import { AccessToken } from "livekit-server-sdk";
+import { AccessToken, EgressClient, StreamOutput, StreamProtocol } from "livekit-server-sdk";
 import { SignJWT, jwtVerify } from "jose";
 
 export function livekitConfigured() {
@@ -62,5 +62,39 @@ export async function verifySpeakerKey(k: string, sessionId: string) {
     return payload.sid === sessionId && payload.role === "speaker";
   } catch {
     return false;
+  }
+}
+
+/* ---------- Broadcast: send the stage to Mux ---------- */
+
+/** HTTPS address of the LiveKit server API (derived from the wss:// URL unless LIVEKIT_API_URL is set). */
+function livekitApiUrl() {
+  if (process.env.LIVEKIT_API_URL) return process.env.LIVEKIT_API_URL;
+  return (process.env.NEXT_PUBLIC_LIVEKIT_URL ?? "").replace(/^wss:/, "https:").replace(/^ws:/, "http:");
+}
+
+function egressClient() {
+  return new EgressClient(livekitApiUrl(), process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET);
+}
+
+/**
+ * Starts sending a room's speakers (speaker layout, 1080p) to an RTMP destination such as Mux.
+ * Returns the egress id, needed to stop it.
+ */
+export async function startStageBroadcast(roomId: string, rtmpUrl: string) {
+  const info = await egressClient().startRoomCompositeEgress(
+    livekitRoomName(roomId),
+    new StreamOutput({ protocol: StreamProtocol.RTMP, urls: [rtmpUrl] }),
+    { layout: "speaker" },
+  );
+  return info.egressId;
+}
+
+export async function stopStageBroadcast(egressId: string) {
+  try {
+    await egressClient().stopEgress(egressId);
+  } catch (err) {
+    // Already stopped (e.g. the room emptied): treat as success.
+    console.warn("[broadcast] stopEgress", err);
   }
 }

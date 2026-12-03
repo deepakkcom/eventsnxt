@@ -2,7 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { resolveStageAccess } from "@/lib/access";
 import LiveStage from "@/components/LiveStage";
-import KeynotePlayer from "@/components/KeynotePlayer";
+import BroadcastViewer from "@/components/BroadcastViewer";
+import BroadcastControls from "@/components/BroadcastControls";
+import QuestionsPanel from "@/components/QuestionsPanel";
+import AutoRefresh from "@/components/AutoRefresh";
 
 type Props = {
   params: Promise<{ slug: string; sessionId: string }>;
@@ -47,15 +50,22 @@ export default async function LivePage({ params, searchParams }: Props) {
     </header>
   );
 
-  // Keynote attendees watch the Mux broadcast once it's enabled.
-  if (session.type === "keynote" && role === "attendee" && session.muxPlaybackId) {
+  const broadcastMode = Boolean(session.muxPlaybackId) && session.type !== "breakout";
+  const broadcasting = Boolean(session.egressId);
+
+  // Broadcast mode: attendees watch the stream (no LiveKit connection, so no 1,000-viewer cap) and send questions.
+  if (broadcastMode && role === "attendee" && creds.t) {
     return (
       <div className="min-h-screen bg-slate-950">
         {header}
-        <main className="mx-auto max-w-5xl p-4">
-          <KeynotePlayer playbackId={session.muxPlaybackId} title={session.title} />
-          <p className="mt-3 text-sm text-slate-400">{event.title}</p>
-        </main>
+        <AutoRefresh seconds={20} />
+        <BroadcastViewer
+          sessionId={session.id}
+          accessToken={creds.t}
+          playbackId={session.muxPlaybackId!}
+          title={session.title}
+          broadcasting={broadcasting}
+        />
       </div>
     );
   }
@@ -100,16 +110,27 @@ export default async function LivePage({ params, searchParams }: Props) {
     );
   }
 
-  // Webinar, panel, or keynote (hosts/speakers, or before broadcast is enabled): the single stage room.
+  // Webinar, panel or keynote stage. In broadcast mode, hosts get Start/Stop and everyone on stage sees viewer questions.
   const stage = rooms[0];
   return (
     <div className="flex h-screen flex-col bg-slate-950">
       {header}
-      <div className="flex-1">
-        {stage ? (
-          <LiveStage sessionId={session.id} roomId={stage.id} creds={creds} askName={role !== "attendee"} layout="stage" />
-        ) : (
-          <p className="p-8 text-slate-400">This session has no stage room.</p>
+      {broadcastMode && role === "host" && (
+        <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900 px-4 py-2 text-xs text-slate-400">
+          <span>Broadcast mode: attendees watch the stream and send questions.</span>
+          <BroadcastControls sessionId={session.id} broadcasting={broadcasting} />
+        </div>
+      )}
+      <div className="flex min-h-0 flex-1">
+        <div className="min-w-0 flex-1">
+          {stage ? (
+            <LiveStage sessionId={session.id} roomId={stage.id} creds={creds} askName={role !== "attendee"} layout="stage" />
+          ) : (
+            <p className="p-8 text-slate-400">This session has no stage room.</p>
+          )}
+        </div>
+        {broadcastMode && role !== "attendee" && (
+          <QuestionsPanel sessionId={session.id} creds={{ host: creds.host, speaker: creds.speaker }} />
         )}
       </div>
     </div>

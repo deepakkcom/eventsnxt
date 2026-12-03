@@ -25,6 +25,11 @@ export async function POST(req: Request) {
   const access = await resolveStageAccess(sessionId, creds);
   if (!access || !access.role) return NextResponse.json({ error: "Not allowed to join" }, { status: 403 });
 
+  // Broadcast mode: attendees watch the stream instead, keeping LiveKit for speakers only.
+  if (access.role === "attendee" && access.session.muxPlaybackId && access.session.type !== "breakout") {
+    return NextResponse.json({ error: "This session is broadcast: reload the page to watch the stream." }, { status: 409 });
+  }
+
   const room = access.rooms.find((r) => r.id === roomId);
   if (!room) return NextResponse.json({ error: "Room not found" }, { status: 404 });
 

@@ -10,6 +10,7 @@ const PERIOD = { month: "/ month", year: "/ year", once: "one-time" } as const;
 export default function QuoteForm() {
   const [state, action] = useActionState<QuoteState, FormData>(requestQuote, { status: "idle" });
   const [billing, setBilling] = useState("monthly");
+  const [recording, setRecording] = useState("0");
 
   if (state.status === "price") {
     return (
@@ -20,6 +21,11 @@ export default function QuoteForm() {
           <span className="text-base font-normal text-slate-500"> {PERIOD[state.period]}</span>
         </p>
         <p className="mt-1 text-sm text-slate-500">+ 18% GST</p>
+        <ul className="mx-auto mt-4 max-w-md space-y-1 text-left text-sm text-slate-700">
+          {state.includes.map((i) => (
+            <li key={i} className="flex gap-2"><span className="text-green-600">✓</span>{i}</li>
+          ))}
+        </ul>
         {state.planLabel && (
           <p className="mt-3 text-sm text-slate-700">
             That&apos;s our <strong>{state.planLabel}</strong> plan, which covers everything you described.
@@ -83,6 +89,27 @@ export default function QuoteForm() {
         <div>
           <label className="label">Hours per event</label>
           <input name="hours" type="number" min={0.5} max={72} step={0.5} defaultValue={billing === "one_time" ? 4 : 1.5} key={billing} className="input" required />
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="label">Recordings and replays</label>
+          <select name="recordingMonths" value={recording} onChange={(e) => setRecording(e.target.value)} className="input">
+            <option value="0">No recordings</option>
+            <option value="1">Keep recordings 1 month</option>
+            <option value="3">Keep recordings 3 months</option>
+            <option value="6">Keep recordings 6 months</option>
+            <option value="12">Keep recordings 12 months</option>
+          </select>
+        </div>
+        <div>
+          <label className="label">Who will watch replays?</label>
+          <select name="replayPercent" defaultValue="20" disabled={recording === "0"} className="input disabled:bg-slate-100 disabled:text-slate-400">
+            <option value="20">A few (up to 1 in 5 attendees)</option>
+            <option value="50">About half the attendees</option>
+            <option value="100">Nearly everyone</option>
+          </select>
         </div>
       </div>
 

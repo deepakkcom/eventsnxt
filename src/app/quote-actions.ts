@@ -11,7 +11,15 @@ export type QuoteState =
   | { status: "idle" }
   | { status: "error"; message: string }
   | { status: "manual"; name: string }
-  | { status: "price"; name: string; amount: number; period: "month" | "year" | "once"; planLabel: string | null; attendeeHours: number };
+  | {
+      status: "price";
+      name: string;
+      amount: number;
+      period: "month" | "year" | "once";
+      planLabel: string | null;
+      attendeeHours: number;
+      includes: string[];
+    };
 
 const schema = z.object({
   name: z.string().trim().min(2).max(80),
@@ -22,6 +30,8 @@ const schema = z.object({
   events: z.coerce.number().int().min(1).max(500),
   attendees: z.coerce.number().int().min(1).max(1_000_000),
   hours: z.coerce.number().min(0.5).max(72),
+  recordingMonths: z.coerce.number().int().refine((n) => [0, 1, 3, 6, 12].includes(n)).default(0),
+  replayPercent: z.coerce.number().int().refine((n) => [20, 50, 100].includes(n)).default(20),
   notes: z.string().trim().max(2000).default(""),
   website: z.string().max(0).optional(), // honeypot: real people leave it empty
 });
@@ -42,7 +52,7 @@ export async function requestQuote(_prev: QuoteState, formData: FormData): Promi
   const billing = d.billing as Billing;
   const events = billing === "one_time" ? Math.max(1, d.events) : d.events;
   const hours = Math.round(d.hours * 10) / 10;
-  const q = quote({ billing, events, attendees: d.attendees, hours });
+  const q = quote({ billing, events, attendees: d.attendees, hours, recordingMonths: d.recordingMonths, replayPercent: d.replayPercent });
 
   await db.insert(quoteRequests).values({
     name: d.name,
@@ -53,12 +63,16 @@ export async function requestQuote(_prev: QuoteState, formData: FormData): Promi
     eventsPerMonth: events,
     attendeesPerEvent: d.attendees,
     hoursPerEvent: Math.round(hours * 10),
+    recordingMonths: d.recordingMonths,
+    replayPercent: d.replayPercent,
     notes: d.notes,
     quotedInr: q.kind === "price" ? q.amount : null,
     source: "website",
   });
 
-  const usage = `${events} ${billing === "one_time" ? "event(s)" : "event(s) per month"} · ${d.attendees.toLocaleString("en-IN")} attendees · ${hours} h each`;
+  const usage = `${events} ${billing === "one_time" ? "event(s)" : "event(s) per month"} · ${d.attendees.toLocaleString("en-IN")} attendees · ${hours} h each${
+    d.recordingMonths ? ` · recordings kept ${d.recordingMonths} month(s), replays for ~${d.replayPercent}% of attendees` : " · no recordings"
+  }`;
   const priceText = q.kind === "price" ? `${fmtInr(q.amount)} ${PERIOD_TEXT[q.period]} + GST` : "Manual quote needed";
 
   // Tell the platform team (ADMIN_EMAILS, or the sending mailbox if none set).
@@ -83,7 +97,7 @@ ${d.notes ? `<p>Notes: ${esc(d.notes)}</p>` : ""}
     q.kind === "price"
       ? `<p>Hi ${esc(d.name)},</p><p>Thanks for your interest in EventsNxt. For ${esc(usage)}, your price is <strong>${priceText}</strong>${
           q.plan ? ` (our ${PLANS[q.plan].label} plan)` : ""
-        }.</p><p>Reply to this email and we'll set up your workspace, or start free at <a href="${appUrl()}/signup">${appUrl()}/signup</a>.</p>`
+        }.</p><ul>${q.includes.map((i) => `<li>${esc(i)}</li>`).join("")}</ul><p>Reply to this email and we'll set up your workspace, or start free at <a href="${appUrl()}/signup">${appUrl()}/signup</a>.</p>`
       : `<p>Hi ${esc(d.name)},</p><p>Thanks for your interest in EventsNxt. For ${esc(usage)}, we'll prepare a custom quote and get back to you within one working day.</p>`,
   );
 
@@ -95,5 +109,6 @@ ${d.notes ? `<p>Notes: ${esc(d.notes)}</p>` : ""}
     period: q.period,
     planLabel: q.plan ? PLANS[q.plan].label : null,
     attendeeHours: q.attendeeHours,
+    includes: q.includes,
   };
 }

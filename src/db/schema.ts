@@ -41,6 +41,8 @@ export const workspaces = pgTable("workspaces", {
   // Plan limits are copied onto the workspace so they can be changed per customer.
   maxEvents: integer("max_events").default(1).notNull(),
   maxAttendeesPerEvent: integer("max_attendees_per_event").default(50).notNull(),
+  /** How long published replays stay available (months). */
+  replayMonths: integer("replay_months").default(0).notNull(),
   planRenewsAt: timestamp("plan_renews_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
@@ -105,10 +107,18 @@ export const sessions = pgTable(
     startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
     endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
     speakers: text("speakers").default("").notNull(), // comma-separated names for the MVP
-    // Keynote broadcast (Mux)
+    // Broadcast mode (Mux): attendees watch an HLS stream instead of joining the LiveKit room.
+    // Enabled when muxLiveStreamId is set.
     muxLiveStreamId: text("mux_live_stream_id"),
     muxStreamKey: text("mux_stream_key"),
     muxPlaybackId: text("mux_playback_id"),
+    /** LiveKit egress sending the stage to Mux while the broadcast is running. */
+    egressId: text("egress_id"),
+    broadcastStartedAt: timestamp("broadcast_started_at", { withTimezone: true }),
+    // Replay (Mux recording of the broadcast)
+    replayAssetId: text("replay_asset_id"),
+    replayPlaybackId: text("replay_playback_id"),
+    replayUntil: timestamp("replay_until", { withTimezone: true }),
   },
   (t) => [index("sessions_event_idx").on(t.eventId)],
 );
@@ -128,6 +138,23 @@ export const rooms = pgTable(
 );
 
 /* ---------- Audience ---------- */
+
+/** Questions sent by broadcast viewers, shown to hosts beside the stage. */
+export const sessionQuestions = pgTable(
+  "session_questions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    registrationId: uuid("registration_id"),
+    name: text("name").notNull(),
+    body: text("body").notNull(),
+    answered: boolean("answered").default(false).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("questions_session_idx").on(t.sessionId)],
+);
 
 export const registrations = pgTable(
   "registrations",
@@ -184,6 +211,8 @@ export const quoteRequests = pgTable("quote_requests", {
   eventsPerMonth: integer("events_per_month").notNull(),
   attendeesPerEvent: integer("attendees_per_event").notNull(),
   hoursPerEvent: integer("hours_per_event_x10").notNull(), // hours × 10, e.g. 15 = 1.5 h
+  recordingMonths: integer("recording_months").default(1).notNull(),
+  replayPercent: integer("replay_percent").default(20).notNull(),
   notes: text("notes").default("").notNull(),
   /** Price shown to the customer (INR, excl. GST); null when it needs a manual quote. */
   quotedInr: integer("quoted_inr"),

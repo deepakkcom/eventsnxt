@@ -16,6 +16,7 @@ export const PLANS = {
     maxAttendeesPerEvent: 50,
     hoursPerEvent: 1,
     interval: null,
+    replayMonths: 0,
     blurb: "Try the platform with a small event",
   },
   starter: {
@@ -25,6 +26,7 @@ export const PLANS = {
     maxAttendeesPerEvent: 100,
     hoursPerEvent: 1.5,
     interval: "month",
+    replayMonths: 0,
     blurb: "Regular webinars for a growing audience",
   },
   growth: {
@@ -34,6 +36,7 @@ export const PLANS = {
     maxAttendeesPerEvent: 150,
     hoursPerEvent: 1.5,
     interval: "month",
+    replayMonths: 2,
     blurb: "Panels, talks and breakouts every week",
   },
   pro: {
@@ -43,6 +46,7 @@ export const PLANS = {
     maxAttendeesPerEvent: 300,
     hoursPerEvent: 1.5,
     interval: "month",
+    replayMonths: 3,
     blurb: "Larger audiences and flagship sessions",
   },
   one_time: {
@@ -52,6 +56,7 @@ export const PLANS = {
     maxAttendeesPerEvent: 500,
     hoursPerEvent: 2,
     interval: null,
+    replayMonths: 1,
     blurb: "One conference or summit, no subscription",
   },
   enterprise: {
@@ -61,6 +66,7 @@ export const PLANS = {
     maxAttendeesPerEvent: 50000,
     hoursPerEvent: 8,
     interval: "year",
+    replayMonths: 12,
     blurb: "Custom limits, SSO, invoicing and support",
   },
 } as const;
