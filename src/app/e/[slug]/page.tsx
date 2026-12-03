@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { getPublicEvent } from "@/lib/public";
 import { fmtDateTime } from "@/lib/util";
 import { register } from "@/app/actions";
+import SubmitButton from "@/components/SubmitButton";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -70,7 +71,9 @@ export default async function PublicEvent({ params, searchParams }: Props) {
                 <input type="hidden" name="utmMedium" value={sp.utm_medium ?? ""} />
                 <input type="hidden" name="utmCampaign" value={sp.utm_campaign ?? ""} />
                 <input type="hidden" name="ref" value={sp.ref ?? ""} />
-                <button className="btn-primary w-full">{event.requiresApproval ? "Request a place" : "Register free"}</button>
+                <SubmitButton pendingText="Registering…">
+                  {event.requiresApproval ? "Request a place" : "Register free"}
+                </SubmitButton>
                 <p className="text-xs text-slate-500">We&apos;ll email you a personal join link.</p>
               </form>
             ) : (

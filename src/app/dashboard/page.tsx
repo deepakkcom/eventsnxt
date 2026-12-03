@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { fmtDateTime, TIMEZONES } from "@/lib/util";
 import { createEvent, sendTestEmail } from "../actions";
 import { emailMode } from "@/lib/email";
+import SubmitButton from "@/components/SubmitButton";
 
 export default async function Dashboard({
   searchParams,
@@ -62,7 +63,7 @@ export default async function Dashboard({
           </div>
           <div><label className="label">Capacity (optional)</label><input name="capacity" type="number" min={1} className="input" /></div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="requiresApproval" /> Approve registrations manually</label>
-          <button className="btn-primary w-full">Create event</button>
+          <SubmitButton pendingText="Creating…">Create event</SubmitButton>
         </form>
         <p className="mt-2 text-xs text-slate-500">Start and end times are read in the time zone you pick.</p>
 
@@ -82,7 +83,9 @@ export default async function Dashboard({
           {emailSent && <p className="rounded-lg bg-green-50 p-3 text-green-700">Test email sent to {emailSent}. Check your inbox (and spam folder).</p>}
           {emailError && <p className="rounded-lg bg-red-50 p-3 text-red-700">Sending failed: {emailError}</p>}
           <form action={sendTestEmail}>
-            <button className="btn-secondary w-full">Send me a test email</button>
+            <SubmitButton className="btn-secondary w-full" pendingText="Sending… (can take up to 30 seconds)">
+              Send me a test email
+            </SubmitButton>
           </form>
         </div>
       </section>
