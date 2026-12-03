@@ -32,7 +32,14 @@ export default async function PublicEvent({ params, searchParams }: Props) {
           <p className="mt-3 opacity-90">
             {fmtDateTime(event.startsAt, event.timezone)} ({event.timezone}) · Online
           </p>
-          {event.status === "live" && <span className="mt-4 inline-block rounded-full bg-red-500 px-3 py-1 text-sm font-semibold">Live now</span>}
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            {open && (
+              <a href="#register" className="inline-flex items-center rounded-lg bg-white px-5 py-2.5 text-sm font-semibold text-slate-900 shadow hover:bg-slate-100">
+                {event.requiresApproval ? "Request a place" : "Register free"}
+              </a>
+            )}
+            {event.status === "live" && <span className="rounded-full bg-red-500 px-3 py-1 text-sm font-semibold">Live now</span>}
+          </div>
         </div>
       </section>
 
@@ -57,7 +64,7 @@ export default async function PublicEvent({ params, searchParams }: Props) {
         </div>
 
         <aside>
-          <div className="card sticky top-6">
+          <div id="register" className="card sticky top-6 scroll-mt-6">
             <h2 className="text-lg font-semibold">Register</h2>
             {sp.error && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{sp.error}</p>}
             {open ? (

@@ -6,6 +6,7 @@ import { assertMember, requireUser } from "@/lib/auth";
 import { createSpeakerKey } from "@/lib/livekit";
 import { MUX_RTMP_URL } from "@/lib/mux";
 import { appUrl, fmtDateTime, toLocalInput } from "@/lib/util";
+import SessionFormatFields from "@/components/SessionFormatFields";
 import {
   addBreakoutRoom,
   addSession,
@@ -179,20 +180,11 @@ export default async function EventAdmin({
           <h2 className="text-lg font-semibold">Add session</h2>
           <form action={addSession.bind(null, event.id)} className="card mt-3 space-y-3">
             <div><label className="label">Title</label><input name="title" className="input" required /></div>
-            <div>
-              <label className="label">Format</label>
-              <select name="type" className="input">
-                <option value="webinar">Webinar / talk</option>
-                <option value="panel">Panel discussion</option>
-                <option value="keynote">Keynote</option>
-                <option value="breakout">Breakout rooms</option>
-              </select>
-            </div>
+            <SessionFormatFields />
             <div><label className="label">Track</label><input name="track" defaultValue="Main stage" className="input" /></div>
             <div><label className="label">Starts</label><input name="startsAt" type="datetime-local" defaultValue={toLocalInput(event.startsAt, event.timezone)} className="input" required /></div>
             <div><label className="label">Ends</label><input name="endsAt" type="datetime-local" defaultValue={toLocalInput(event.endsAt, event.timezone)} className="input" required /></div>
             <div><label className="label">Speakers</label><input name="speakers" placeholder="Comma-separated names" className="input" /></div>
-            <div><label className="label">Breakout rooms (breakouts only)</label><input name="breakoutRooms" type="number" min={1} max={50} defaultValue={4} className="input" /></div>
             <button className="btn-primary w-full">Add session</button>
             <p className="text-xs text-slate-500">Times in {event.timezone}.</p>
           </form>

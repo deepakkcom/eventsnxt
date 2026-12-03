@@ -107,7 +107,7 @@ export default async function LivePage({ params, searchParams }: Props) {
       {header}
       <div className="flex-1">
         {stage ? (
-          <LiveStage sessionId={session.id} roomId={stage.id} creds={creds} askName={role !== "attendee"} />
+          <LiveStage sessionId={session.id} roomId={stage.id} creds={creds} askName={role !== "attendee"} layout="stage" />
         ) : (
           <p className="p-8 text-slate-400">This session has no stage room.</p>
         )}

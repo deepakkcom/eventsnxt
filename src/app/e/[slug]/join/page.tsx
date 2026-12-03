@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getAttendee, getPublicEvent } from "@/lib/public";
 import { fmtDateTime } from "@/lib/util";
+import AutoRefresh from "@/components/AutoRefresh";
 
 /** The attendee's personal lobby: the agenda with a join button for each session. */
 export default async function Lobby({
@@ -38,9 +39,12 @@ export default async function Lobby({
       <h1 className="text-3xl font-bold">{event.title}</h1>
       <p className="mt-1 text-slate-600">{fmtDateTime(event.startsAt, event.timezone)} ({event.timezone})</p>
       {event.status !== "live" && (
-        <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-          Sessions open when the organizer starts the event. Keep this page bookmarked.
-        </p>
+        <>
+          <AutoRefresh seconds={15} />
+          <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+            Sessions open when the organizer starts the event. This page updates by itself, so you can keep it open.
+          </p>
+        </>
       )}
       <div className="mt-8 space-y-3">
         {agenda.map((s) => {

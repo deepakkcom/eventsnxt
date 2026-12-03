@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { LiveKitRoom, VideoConference } from "@livekit/components-react";
+import StageView from "./StageView";
 import "@livekit/components-styles";
 
 type Props = {
@@ -9,10 +10,12 @@ type Props = {
   roomId: string;
   creds: { t?: string; speaker?: string; host?: string };
   askName: boolean;
+  /** "stage" for webinars, panels and keynotes (speakers only); "room" for breakouts (everyone). */
+  layout?: "stage" | "room";
 };
 
 /** Joins a LiveKit room. Hosts/speakers get mic, camera and screen share; stage attendees watch and chat. */
-export default function LiveStage({ sessionId, roomId, creds, askName }: Props) {
+export default function LiveStage({ sessionId, roomId, creds, askName, layout = "room" }: Props) {
   const [displayName, setDisplayName] = useState("");
   const [ready, setReady] = useState(!askName);
   const [conn, setConn] = useState<{ token: string; url: string } | null>(null);
@@ -69,7 +72,7 @@ export default function LiveStage({ sessionId, roomId, creds, askName }: Props) 
       data-lk-theme="default"
       style={{ height: "100%" }}
     >
-      <VideoConference />
+      {layout === "stage" ? <StageView /> : <VideoConference />}
     </LiveKitRoom>
   );
 }
