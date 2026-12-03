@@ -10,7 +10,7 @@ export default async function Billing() {
       <p className="mt-1 text-sm text-slate-600">
         Current plan: <strong>{PLANS[workspace.plan].label}</strong> · {workspace.maxEvents} events · up to{" "}
         {workspace.maxAttendeesPerEvent.toLocaleString("en-IN")} attendees each
-        {workspace.planRenewsAt && <> · renews/expires {workspace.planRenewsAt.toLocaleDateString("en-IN")}</>}
+        {workspace.planRenewsAt && <> · renews/expires {workspace.planRenewsAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</>}
       </p>
       <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
         {(["one_time", "starter", "pro"] as const).map((k) => {

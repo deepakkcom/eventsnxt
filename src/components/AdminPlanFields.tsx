@@ -1,0 +1,50 @@
+"use client";
+
+import { useState } from "react";
+
+type PlanInfo = { key: string; label: string; maxEvents: number; maxAttendeesPerEvent: number; months: number };
+
+/**
+ * Plan picker for the admin form. Choosing a plan fills in its default limits and
+ * duration; the numbers stay editable for custom deals.
+ */
+export default function AdminPlanFields({
+  plans,
+  current,
+}: {
+  plans: PlanInfo[];
+  current: { plan: string; maxEvents: number; maxAttendeesPerEvent: number };
+}) {
+  const [plan, setPlan] = useState(current.plan);
+  const [maxEvents, setMaxEvents] = useState(String(current.maxEvents));
+  const [maxAttendees, setMaxAttendees] = useState(String(current.maxAttendeesPerEvent));
+  const [months, setMonths] = useState("0");
+
+  function choose(key: string) {
+    setPlan(key);
+    const p = plans.find((x) => x.key === key);
+    if (!p) return;
+    setMaxEvents(String(p.maxEvents));
+    setMaxAttendees(String(p.maxAttendeesPerEvent));
+    setMonths(String(p.months));
+  }
+
+  return (
+    <>
+      <label className="text-xs text-slate-500">Plan
+        <select name="plan" value={plan} onChange={(e) => choose(e.target.value)} className="input mt-0.5 w-36 py-1">
+          {plans.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+        </select>
+      </label>
+      <label className="text-xs text-slate-500">Events
+        <input name="maxEvents" type="number" min={0} value={maxEvents} onChange={(e) => setMaxEvents(e.target.value)} className="input mt-0.5 w-20 py-1" />
+      </label>
+      <label className="text-xs text-slate-500">Attendees/event
+        <input name="maxAttendeesPerEvent" type="number" min={0} value={maxAttendees} onChange={(e) => setMaxAttendees(e.target.value)} className="input mt-0.5 w-24 py-1" />
+      </label>
+      <label className="text-xs text-slate-500">Months
+        <input name="months" type="number" min={0} max={36} value={months} onChange={(e) => setMonths(e.target.value)} className="input mt-0.5 w-16 py-1" />
+      </label>
+    </>
+  );
+}

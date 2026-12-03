@@ -4,6 +4,7 @@ import { db, workspaces } from "@/db";
 import { requireAdmin } from "@/lib/admin";
 import { PLANS, type PlanKey } from "@/lib/plans";
 import { adminSetPlan } from "@/app/actions";
+import AdminPlanFields from "@/components/AdminPlanFields";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,15 @@ export default async function AdminPage({
     })
     .from(workspaces)
     .orderBy(desc(workspaces.createdAt));
+
+  // Default duration when a plan is chosen: monthly plans 1 month, annual 12, single event pass 3, free none.
+  const planOptions = (Object.keys(PLANS) as PlanKey[]).map((k) => ({
+    key: k,
+    label: PLANS[k].label,
+    maxEvents: PLANS[k].maxEvents,
+    maxAttendeesPerEvent: PLANS[k].maxAttendeesPerEvent,
+    months: PLANS[k].interval === "month" ? 1 : PLANS[k].interval === "year" ? 12 : k === "one_time" ? 3 : 0,
+  }));
 
   const totals = rows.reduce(
     (t, r) => ({ events: t.events + r.eventCount, regs: t.regs + r.regCount, attended: t.attended + r.attendedCount }),
@@ -76,27 +86,17 @@ export default async function AdminPage({
                 <td className="p-3 font-medium">{ws.name}<div className="text-xs font-normal text-slate-500">{ws.contactEmail}</div></td>
                 <td className="p-3">{ownerEmail ?? "—"}</td>
                 <td className="p-3 whitespace-nowrap">{eventCount} events<div className="text-xs text-slate-500">{regCount} registered · {attendedCount} attended</div></td>
-                <td className="p-3 whitespace-nowrap">{ws.createdAt.toLocaleDateString("en-IN")}</td>
+                <td className="p-3 whitespace-nowrap">{ws.createdAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</td>
                 <td className="p-3">
                   <form action={adminSetPlan} className="flex flex-wrap items-end gap-2">
                     <input type="hidden" name="workspaceId" value={ws.id} />
-                    <label className="text-xs text-slate-500">Plan
-                      <select name="plan" defaultValue={ws.plan} className="input mt-0.5 w-32 py-1">
-                        {(Object.keys(PLANS) as PlanKey[]).map((k) => <option key={k} value={k}>{PLANS[k].label}</option>)}
-                      </select>
-                    </label>
-                    <label className="text-xs text-slate-500">Events
-                      <input name="maxEvents" type="number" min={0} defaultValue={ws.maxEvents} className="input mt-0.5 w-20 py-1" />
-                    </label>
-                    <label className="text-xs text-slate-500">Attendees/event
-                      <input name="maxAttendeesPerEvent" type="number" min={0} defaultValue={ws.maxAttendeesPerEvent} className="input mt-0.5 w-24 py-1" />
-                    </label>
-                    <label className="text-xs text-slate-500">Months
-                      <input name="months" type="number" min={0} max={36} defaultValue={0} className="input mt-0.5 w-16 py-1" />
-                    </label>
+                    <AdminPlanFields
+                      plans={planOptions}
+                      current={{ plan: ws.plan, maxEvents: ws.maxEvents, maxAttendeesPerEvent: ws.maxAttendeesPerEvent }}
+                    />
                     <button className="btn-secondary py-1">Save</button>
                     <span className="w-full text-xs text-slate-400">
-                      {ws.planRenewsAt ? `Renews/expires ${ws.planRenewsAt.toLocaleDateString("en-IN")}` : "No expiry set"} · Months = 0 means no expiry
+                      {ws.planRenewsAt ? `Renews/expires ${ws.planRenewsAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}` : "No expiry set"} · Months = 0 means no expiry
                     </span>
                   </form>
                 </td>
