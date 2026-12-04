@@ -10,7 +10,7 @@ import { assertMember, createSession, destroySession, getUserId, requireUser, se
 import { can, type Capability } from "@/lib/permissions";
 import { sendEmail } from "@/lib/email";
 import { appUrl, fmtDateTime, parseLocal, shortId, slugify, TIMEZONES, token } from "@/lib/util";
-import { activeAssetId, createMuxLiveStream, deleteRecording, latestRecording, muxIngestUrl } from "@/lib/mux";
+import { activeAssetId, createMuxLiveStream, deleteRecording, latestRecording, muxErrorText, muxIngestUrl } from "@/lib/mux";
 import { startStageBroadcast, stopStageBroadcast } from "@/lib/livekit";
 import { isAdminEmail, requireAdmin } from "@/lib/admin";
 import { PLANS } from "@/lib/plans";
@@ -191,7 +191,16 @@ export async function enableBroadcast(eventId: string, sessionId: string) {
   const [s] = await db.select().from(sessions).where(and(eq(sessions.id, sessionId), eq(sessions.eventId, eventId))).limit(1);
   if (!s || s.type === "breakout") redirect(`/dashboard/events/${eventId}?error=Broadcast+mode+is+for+webinars,+panels+and+keynotes`);
   if (s.muxLiveStreamId) return;
-  const stream = await createMuxLiveStream();
+  let stream: Awaited<ReturnType<typeof createMuxLiveStream>>;
+  let failure = "";
+  try {
+    stream = await createMuxLiveStream();
+  } catch (err) {
+    console.error("[broadcast] Mux create live stream failed", err);
+    stream = null;
+    failure = muxErrorText(err);
+  }
+  if (failure) redirect(`/dashboard/events/${eventId}?error=${encodeURIComponent(`Couldn't turn on broadcast mode. ${failure}`)}`);
   if (!stream) redirect(`/dashboard/events/${eventId}?error=Add+MUX_TOKEN_ID+and+MUX_TOKEN_SECRET+in+Render+to+use+broadcast+mode`);
   await db
     .update(sessions)
@@ -302,7 +311,15 @@ export async function publishReplay(eventId: string, sessionId: string) {
   if (!s?.muxLiveStreamId) redirect(`/dashboard/events/${eventId}?error=Only+broadcast+sessions+are+recorded`);
   const [plan] = await db.select({ months: workspaces.replayMonths }).from(workspaces).where(eq(workspaces.id, e.workspaceId)).limit(1);
   if (!plan || plan.months < 1) redirect(`/dashboard/events/${eventId}?error=Replays+aren't+included+in+your+plan.+Upgrade+or+ask+us+for+a+quote.`);
-  const rec = await latestRecording(s.muxLiveStreamId, s.testAssetIds);
+  let rec: Awaited<ReturnType<typeof latestRecording>> = null;
+  let failure = "";
+  try {
+    rec = await latestRecording(s.muxLiveStreamId, s.testAssetIds);
+  } catch (err) {
+    console.error("[replay] Mux lookup failed", err);
+    failure = muxErrorText(err);
+  }
+  if (failure) redirect(`/dashboard/events/${eventId}?error=${encodeURIComponent(`Couldn't fetch the recording. ${failure}`)}`);
   if (!rec) redirect(`/dashboard/events/${eventId}?error=No+finished+recording+yet.+Mux+needs+a+few+minutes+after+the+broadcast+stops.`);
   const [ws] = await db.select({ months: workspaces.replayMonths }).from(workspaces).where(eq(workspaces.id, e.workspaceId)).limit(1);
   const until = new Date();

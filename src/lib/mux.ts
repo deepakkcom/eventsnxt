@@ -13,6 +13,22 @@ function client() {
   return new Mux({ tokenId: process.env.MUX_TOKEN_ID, tokenSecret: process.env.MUX_TOKEN_SECRET });
 }
 
+/**
+ * A short, safe explanation of a Mux API error for organisers (no secrets), e.g.
+ * "Mux said: 401 unauthorized". The full error goes to the server log.
+ */
+export function muxErrorText(err: unknown) {
+  const e = err as { status?: number; message?: string; error?: { error?: { messages?: string[]; type?: string } } };
+  const detail = e?.error?.error?.messages?.join(" ") || e?.error?.error?.type || e?.message || "unknown error";
+  const hint =
+    e?.status === 401
+      ? " Check MUX_TOKEN_ID and MUX_TOKEN_SECRET in Render."
+      : e?.status === 403
+        ? " The Mux access token needs Mux Video Read and Write permission, and live streaming may need a paid Mux plan."
+        : "";
+  return `Mux said: ${e?.status ?? ""} ${detail}`.replace(/\s+/g, " ").trim().slice(0, 240) + (hint ? `.${hint}` : "");
+}
+
 /** Full RTMP address including the secret stream key. */
 export function muxIngestUrl(streamKey: string) {
   return `${MUX_RTMP_URL}/${streamKey}`;

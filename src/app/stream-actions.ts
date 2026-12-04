@@ -6,7 +6,7 @@ import { and, count, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, events, sessions, streamTargets, workspaces } from "@/db";
 import { assertMember, getUserId } from "@/lib/auth";
-import { addSimulcastTarget, MAX_SIMULCAST_TARGETS, removeSimulcastTarget } from "@/lib/mux";
+import { addSimulcastTarget, MAX_SIMULCAST_TARGETS, muxErrorText, removeSimulcastTarget } from "@/lib/mux";
 import { STREAM_PLATFORMS } from "@/lib/stream-platforms";
 
 function back(eventId: string, error?: string): never {
@@ -51,13 +51,15 @@ export async function addStreamTarget(eventId: string, sessionId: string, formDa
   if (allowed === 0) back(eventId, "Streaming to other platforms isn't included in your plan. Upgrade or ask us for a quote.");
   if (n >= allowed) back(eventId, `Your plan allows ${allowed} ${allowed === 1 ? "platform" : "platforms"} per session. Remove one first, or ask us for more.`);
 
-  let muxTargetId: string;
+  let muxTargetId = "";
+  let failure = "";
   try {
     muxTargetId = await addSimulcastTarget(session.muxLiveStreamId, url, d.streamKey, `${sessionId}:${d.platform}`);
   } catch (err) {
     console.error("[simulcast] add failed", err);
-    back(eventId, "Couldn't add the platform. If you're streaming from OBS, stop it first, then try again.");
+    failure = muxErrorText(err);
   }
+  if (failure) back(eventId, `Couldn't add the platform (if you're streaming from OBS, stop it first). ${failure}`);
   await db.insert(streamTargets).values({ sessionId, platform: d.platform, label: d.label, url, streamKey: d.streamKey, muxTargetId });
   revalidatePath(`/dashboard/events/${eventId}`);
   back(eventId);
