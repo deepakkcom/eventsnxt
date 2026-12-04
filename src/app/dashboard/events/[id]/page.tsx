@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { db, events, registrations, rooms, sessions, streamTargets, workspaces } from "@/db";
 import { assertMember, requireUser } from "@/lib/auth";
 import { can } from "@/lib/permissions";
-import { createSpeakerKey } from "@/lib/livekit";
 import { MUX_RTMP_URL, simulcastStatuses } from "@/lib/mux";
 import { maskKey, STREAM_PLATFORMS } from "@/lib/stream-platforms";
 import { isAdminEmail } from "@/lib/admin";
 import { addStreamTarget, removeStreamTarget } from "@/app/stream-actions";
 import StreamTargetForm from "@/components/StreamTargetForm";
+import CopyButton from "@/components/CopyButton";
+import { resetSpeakerLink } from "@/app/live-actions";
+import { shortCode } from "@/lib/util";
 import { appUrl, fmtDateTime, toLocalInput } from "@/lib/util";
 import SessionFormatFields from "@/components/SessionFormatFields";
 import {
@@ -81,9 +83,14 @@ export default async function EventAdmin({
     }
   }
 
-  const speakerKeys = Object.fromEntries(
-    await Promise.all(sessionRows.map(async (s) => [s.id, await createSpeakerKey(s.id)] as const)),
-  );
+  // Each session gets a short speaker link (/s/<code>) the first time it's shown.
+  for (const s of sessionRows) {
+    if (!s.speakerCode) {
+      const code = shortCode();
+      await db.update(sessions).set({ speakerCode: code }).where(and(eq(sessions.id, s.id), isNull(sessions.speakerCode)));
+      s.speakerCode = code;
+    }
+  }
 
   const publicUrl = `${appUrl()}/e/${event.slug}`;
   const attended = regs.filter((r) => r.attendedAt).length;
@@ -135,7 +142,7 @@ export default async function EventAdmin({
           {sessionRows.length === 0 && <p className="card text-sm text-slate-600">Add your first session.</p>}
           {sessionRows.map((s) => {
             const sRooms = roomRows.filter((r) => r.sessionId === s.id);
-            const speakerUrl = `${appUrl()}/e/${event.slug}/live/${s.id}?speaker=${speakerKeys[s.id]}`;
+            const speakerUrl = `${appUrl()}/s/${s.speakerCode}`;
             return (
               <div key={s.id} className="card space-y-3">
                 <div className="flex items-start justify-between gap-3">
@@ -170,8 +177,18 @@ export default async function EventAdmin({
                   )}
                   {canStage && <details className="text-sm">
                     <summary className="btn-secondary cursor-pointer">Speaker invite link</summary>
-                    <input readOnly value={speakerUrl} className="input mt-2 font-mono text-xs" />
-                    <p className="mt-1 text-xs text-slate-500">Speakers can talk on stage. Valid for 30 days.</p>
+                    <div className="mt-2 flex gap-2">
+                      <input readOnly value={speakerUrl} className="input py-1 font-mono text-xs" aria-label="Speaker invite link" />
+                      <CopyButton text={speakerUrl} />
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Anyone with this link can speak on stage, so share it only with your speakers. Leaked?{" "}
+                      <button form={`reset-${s.id}`} className="text-indigo-600 hover:underline">
+                        Reset the link
+                      </button>{" "}
+                      and the old one stops working.
+                    </p>
+                    <form id={`reset-${s.id}`} action={resetSpeakerLink.bind(null, event.id, s.id)} />
                   </details>}
                 </div>
 

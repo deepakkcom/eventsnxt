@@ -6,6 +6,9 @@ import { db, events, handRaises, pollResponses, polls, rooms, sessions } from "@
 import { assertMember, getUserId } from "@/lib/auth";
 import { removeFromRoom, setRoomLayout, verifySpeakerKey } from "@/lib/livekit";
 import { isStageLayout, type StageLayout } from "@/lib/stage-layout";
+import { shortCode } from "@/lib/util";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { attendeeForSession } from "@/lib/qa";
 import { invalidatePolls } from "@/lib/polls";
 import { addReaction } from "@/lib/reactions";
@@ -197,4 +200,21 @@ export async function setStageLayout(sessionId: string, layout: StageLayout, spo
   const [stage] = await db.select({ id: rooms.id }).from(rooms).where(eq(rooms.sessionId, sessionId)).limit(1);
   if (stage) await setRoomLayout(stage.id, { layout, spotlight: spot });
   return { ok: true };
+}
+
+/** Organiser: replace a session's speaker link, so the old one stops working. */
+export async function resetSpeakerLink(eventId: string, sessionId: string) {
+  const userId = await getUserId();
+  if (!userId) redirect("/login");
+  const [row] = await db
+    .select({ workspaceId: events.workspaceId })
+    .from(sessions)
+    .innerJoin(events, eq(events.id, sessions.eventId))
+    .where(and(eq(sessions.id, sessionId), eq(sessions.eventId, eventId)))
+    .limit(1);
+  if (!row) redirect(`/dashboard/events/${eventId}`);
+  await assertMember(userId, row.workspaceId, "run_stage");
+  await db.update(sessions).set({ speakerCode: shortCode() }).where(eq(sessions.id, sessionId));
+  revalidatePath(`/dashboard/events/${eventId}`);
+  redirect(`/dashboard/events/${eventId}?linkReset=1`);
 }

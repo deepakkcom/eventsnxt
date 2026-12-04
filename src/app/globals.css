@@ -29,3 +29,25 @@ body {
 .badge {
   @apply inline-block rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700;
 }
+
+/* Stage chat: LiveKit pins chat over the whole screen on phones, hiding the video.
+   Below desktop width it becomes a panel over the lower part of the stage instead. */
+.stage-chat {
+  display: contents;
+}
+@media (max-width: 1023px) {
+  .stage-chat .lk-chat {
+    position: absolute;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: var(--lk-control-bar-height);
+    height: 60%;
+    width: 100%;
+    max-width: 100%;
+    z-index: 30;
+    border-left: 0;
+    border-top: 1px solid var(--lk-border-color);
+    box-shadow: 0 -8px 24px rgb(0 0 0 / 0.4);
+  }
+}

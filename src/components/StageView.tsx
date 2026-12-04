@@ -106,7 +106,10 @@ export default function StageView({
 
           <ControlBar controls={{ chat: true }} />
         </div>
-        <Chat style={{ display: showChat ? "grid" : "none" }} />
+        {/* On phones and tablets the chat covers only the lower part of the stage (see .stage-chat in globals.css). */}
+        <div className="stage-chat">
+          <Chat style={{ display: showChat ? "grid" : "none" }} />
+        </div>
       </div>
       <RoomAudioRenderer />
       <ConnectionStateToast />

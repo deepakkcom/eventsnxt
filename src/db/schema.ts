@@ -147,6 +147,8 @@ export const sessions = pgTable(
     stageLayout: text("stage_layout").default("speaker").notNull(),
     /** LiveKit identity of the person in the spotlight (layout "spotlight"). */
     spotlightIdentity: text("spotlight_identity"),
+    /** Short code for the speaker invite link (/s/<code>); reset it to cut off an old link. */
+    speakerCode: text("speaker_code").unique(),
     /** Mux recordings made by test broadcasts, never offered as replays. */
     testAssetIds: jsonb("test_asset_ids").$type<string[]>().default([]).notNull(),
     // Replay (Mux recording of the broadcast)

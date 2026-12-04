@@ -79,3 +79,10 @@ export const TIMEZONES = [
   "Australia/Sydney",
   "UTC",
 ];
+
+/** Short, unambiguous code for links people paste and read (no 0/O, 1/l/I). */
+export function shortCode(length = 8) {
+  const alphabet = "23456789abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ";
+  const bytes = randomBytes(length);
+  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
+}

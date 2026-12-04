@@ -71,6 +71,13 @@
       "when": 1796387806835,
       "tag": "0009_stage_layout",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796409673043,
+      "tag": "0010_speaker_code",
+      "breakpoints": true
     }
   ]
 }
