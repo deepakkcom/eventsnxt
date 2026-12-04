@@ -4,10 +4,11 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, count, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db, events, sessions, streamTargets, workspaces } from "@/db";
+import { db, events, sessions, streamTargets, users, workspaces } from "@/db";
 import { assertMember, getUserId } from "@/lib/auth";
 import { addSimulcastTarget, MAX_SIMULCAST_TARGETS, muxErrorText, removeSimulcastTarget } from "@/lib/mux";
 import { STREAM_PLATFORMS } from "@/lib/stream-platforms";
+import { isAdminEmail } from "@/lib/admin";
 
 function back(eventId: string, error?: string): never {
   redirect(`/dashboard/events/${eventId}${error ? `?error=${encodeURIComponent(error)}` : ""}`);
@@ -57,7 +58,7 @@ export async function addStreamTarget(eventId: string, sessionId: string, formDa
     muxTargetId = await addSimulcastTarget(session.muxLiveStreamId, url, d.streamKey, `${sessionId}:${d.platform}`);
   } catch (err) {
     console.error("[simulcast] add failed", err);
-    failure = muxErrorText(err);
+    failure = muxErrorText(err, await viewerIsAdmin());
   }
   if (failure) back(eventId, `Couldn't add the platform (if you're streaming from OBS, stop it first). ${failure}`);
   await db.insert(streamTargets).values({ sessionId, platform: d.platform, label: d.label, url, streamKey: d.streamKey, muxTargetId });
@@ -85,4 +86,12 @@ export async function removeStreamTarget(eventId: string, sessionId: string, tar
   await db.delete(streamTargets).where(eq(streamTargets.id, targetId));
   revalidatePath(`/dashboard/events/${eventId}`);
   back(eventId);
+}
+
+/** Platform admins see Mux's exact error; customers see a plain message. */
+async function viewerIsAdmin() {
+  const userId = await getUserId();
+  if (!userId) return false;
+  const [u] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
+  return Boolean(u && isAdminEmail(u.email));
 }

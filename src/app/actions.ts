@@ -198,7 +198,7 @@ export async function enableBroadcast(eventId: string, sessionId: string) {
   } catch (err) {
     console.error("[broadcast] Mux create live stream failed", err);
     stream = null;
-    failure = muxErrorText(err);
+    failure = muxErrorText(err, await viewerIsAdmin());
   }
   if (failure) redirect(`/dashboard/events/${eventId}?error=${encodeURIComponent(`Couldn't turn on broadcast mode. ${failure}`)}`);
   if (!stream) redirect(`/dashboard/events/${eventId}?error=Add+MUX_TOKEN_ID+and+MUX_TOKEN_SECRET+in+Render+to+use+broadcast+mode`);
@@ -317,7 +317,7 @@ export async function publishReplay(eventId: string, sessionId: string) {
     rec = await latestRecording(s.muxLiveStreamId, s.testAssetIds);
   } catch (err) {
     console.error("[replay] Mux lookup failed", err);
-    failure = muxErrorText(err);
+    failure = muxErrorText(err, await viewerIsAdmin());
   }
   if (failure) redirect(`/dashboard/events/${eventId}?error=${encodeURIComponent(`Couldn't fetch the recording. ${failure}`)}`);
   if (!rec) redirect(`/dashboard/events/${eventId}?error=No+finished+recording+yet.+Mux+needs+a+few+minutes+after+the+broadcast+stops.`);
@@ -618,4 +618,12 @@ export async function switchWorkspace(workspaceId: string) {
   await assertMember(userId, workspaceId);
   await setActiveWorkspace(workspaceId);
   redirect("/dashboard");
+}
+
+/** Platform admins see Mux's exact error; customers see a plain message. */
+async function viewerIsAdmin() {
+  const userId = await getUserId();
+  if (!userId) return false;
+  const [u] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
+  return Boolean(u && isAdminEmail(u.email));
 }

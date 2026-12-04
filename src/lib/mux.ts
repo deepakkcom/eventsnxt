@@ -17,9 +17,14 @@ function client() {
  * A short, safe explanation of a Mux API error for organisers (no secrets), e.g.
  * "Mux said: 401 unauthorized". The full error goes to the server log.
  */
-export function muxErrorText(err: unknown) {
+export function muxErrorText(err: unknown, forAdmin = true) {
   const e = err as { status?: number; message?: string; error?: { error?: { messages?: string[]; type?: string } } };
   const detail = e?.error?.error?.messages?.join(" ") || e?.error?.error?.type || e?.message || "unknown error";
+  // Customers only need to know it's on our side; the platform admin gets Mux's reason and a fix.
+  if (!forAdmin) return "Our video service couldn't do this right now. Please try again shortly or contact EventsNxt support.";
+  if (/free plan/i.test(detail)) {
+    return `Mux said: ${detail}. Add a payment card in the Mux dashboard (Billing) to move to Pay as you go; live streams then work.`;
+  }
   const hint =
     e?.status === 401
       ? " Check MUX_TOKEN_ID and MUX_TOKEN_SECRET in Render."
