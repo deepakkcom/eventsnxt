@@ -6,11 +6,12 @@ import BroadcastViewer from "@/components/BroadcastViewer";
 import BroadcastControls from "@/components/BroadcastControls";
 import StageQAPanel from "@/components/StageQAPanel";
 import AttendeeQA from "@/components/AttendeeQA";
+import { ReactionsOverlay, ReactionsProvider } from "@/components/Reactions";
 import AutoRefresh from "@/components/AutoRefresh";
 
 type Props = {
   params: Promise<{ slug: string; sessionId: string }>;
-  searchParams: Promise<{ t?: string; speaker?: string; host?: string; room?: string }>;
+  searchParams: Promise<{ t?: string; speaker?: string; host?: string; guest?: string; room?: string }>;
 };
 
 export default async function LivePage({ params, searchParams }: Props) {
@@ -36,7 +37,13 @@ export default async function LivePage({ params, searchParams }: Props) {
 
   const { session, event, role, rooms } = access;
   const qs = new URLSearchParams(Object.entries(creds).filter(([, v]) => v) as [string, string][]);
-  const lobbyHref = creds.t ? `/e/${slug}/join?t=${creds.t}` : `/dashboard/events/${event.id}`;
+  const isGuest = Boolean(access.guest);
+  const lobbyHref = isGuest
+    ? `/e/${slug}/live/${session.id}?t=${creds.t}`
+    : creds.t
+      ? `/e/${slug}/join?t=${creds.t}`
+      : `/dashboard/events/${event.id}`;
+  const onStageHref = creds.t ? `/e/${slug}/live/${session.id}?t=${creds.t}&guest=1` : undefined;
 
   const header = (
     <header className="flex items-center justify-between border-b border-slate-800 bg-slate-950 px-4 py-2 text-sm text-slate-300">
@@ -45,8 +52,8 @@ export default async function LivePage({ params, searchParams }: Props) {
         <span className="ml-2 capitalize text-slate-500">{session.type}</span>
       </div>
       <div className="flex items-center gap-3">
-        <span className="rounded bg-slate-800 px-2 py-0.5 text-xs capitalize">{role}</span>
-        <Link href={lobbyHref} className="hover:text-white">Leave</Link>
+        <span className="rounded bg-slate-800 px-2 py-0.5 text-xs capitalize">{isGuest ? "On stage" : role}</span>
+        <Link href={lobbyHref} className="hover:text-white">{isGuest ? "Leave the stage" : "Leave"}</Link>
       </div>
     </header>
   );
@@ -57,17 +64,20 @@ export default async function LivePage({ params, searchParams }: Props) {
   // Broadcast mode: attendees watch the stream (no LiveKit connection, so no 1,000-viewer cap) and send questions.
   if (broadcastMode && role === "attendee" && creds.t) {
     return (
-      <div className="min-h-screen bg-slate-950">
-        {header}
-        <AutoRefresh seconds={20} />
-        <BroadcastViewer
-          sessionId={session.id}
-          accessToken={creds.t}
-          playbackId={session.muxPlaybackId!}
-          title={session.title}
-          broadcasting={broadcasting}
-        />
-      </div>
+      <ReactionsProvider>
+        <div className="min-h-screen bg-slate-950">
+          {header}
+          <AutoRefresh seconds={20} />
+          <BroadcastViewer
+            sessionId={session.id}
+            accessToken={creds.t}
+            playbackId={session.muxPlaybackId!}
+            title={session.title}
+            broadcasting={broadcasting}
+            onStageHref={onStageHref}
+          />
+        </div>
+      </ReactionsProvider>
     );
   }
 
@@ -111,37 +121,47 @@ export default async function LivePage({ params, searchParams }: Props) {
     );
   }
 
-  // Webinar, panel or keynote stage. In broadcast mode, hosts get Start/Stop and everyone on stage sees viewer questions.
+  // Webinar, panel or keynote stage. In broadcast mode, hosts get Start/Stop. Everyone on stage sees questions,
+  // polls and reactions; attendees get Q&A, polls, reactions and raise hand. Invited guests join as speakers.
   const stage = rooms[0];
   return (
-    <div className="flex h-screen flex-col bg-slate-950">
-      {header}
-      {broadcastMode && role === "host" && (
-        <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900 px-4 py-2 text-xs text-slate-400">
-          <span>Broadcast mode: attendees watch the stream; their questions reach you through the moderators.</span>
-          <BroadcastControls sessionId={session.id} broadcasting={broadcasting} />
-        </div>
-      )}
-      <div className="flex min-h-0 flex-1">
-        <div className="min-w-0 flex-1">
-          {stage ? (
-            <LiveStage sessionId={session.id} roomId={stage.id} creds={creds} askName={role !== "attendee"} layout="stage" />
-          ) : (
-            <p className="p-8 text-slate-400">This session has no stage room.</p>
-          )}
-        </div>
-        {role !== "attendee" ? (
-          <StageQAPanel
-            sessionId={session.id}
-            creds={{ host: creds.host, speaker: creds.speaker }}
-            moderationUrl={role === "host" ? `/dashboard/events/${event.id}/qa?session=${session.id}` : undefined}
-          />
-        ) : creds.t ? (
-          <div className="hidden w-80 shrink-0 p-2 lg:block">
-            <AttendeeQA sessionId={session.id} accessToken={creds.t} />
+    <ReactionsProvider>
+      <div className="flex h-screen flex-col bg-slate-950">
+        {header}
+        {broadcastMode && role === "host" && (
+          <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900 px-4 py-2 text-xs text-slate-400">
+            <span>Broadcast mode: attendees watch the stream; their questions reach you through the moderators.</span>
+            <BroadcastControls sessionId={session.id} broadcasting={broadcasting} />
           </div>
-        ) : null}
+        )}
+        <div className="flex min-h-0 flex-1">
+          <div className="relative min-w-0 flex-1">
+            {stage ? (
+              <LiveStage
+                sessionId={session.id}
+                roomId={stage.id}
+                creds={creds}
+                askName={role !== "attendee" && !isGuest}
+                layout="stage"
+              />
+            ) : (
+              <p className="p-8 text-slate-400">This session has no stage room.</p>
+            )}
+            <ReactionsOverlay />
+          </div>
+          {isGuest ? null : role !== "attendee" ? (
+            <StageQAPanel
+              sessionId={session.id}
+              creds={{ host: creds.host, speaker: creds.speaker }}
+              moderationUrl={role === "host" ? `/dashboard/events/${event.id}/qa?session=${session.id}` : undefined}
+            />
+          ) : creds.t ? (
+            <div className="hidden w-80 shrink-0 p-2 lg:block">
+              <AttendeeQA sessionId={session.id} accessToken={creds.t} onStageHref={onStageHref} />
+            </div>
+          ) : null}
+        </div>
       </div>
-    </div>
+    </ReactionsProvider>
   );
 }

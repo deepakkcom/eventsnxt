@@ -1,11 +1,11 @@
 import "server-only";
-import { eq } from "drizzle-orm";
-import { db, events, rooms, sessions } from "@/db";
+import { and, eq } from "drizzle-orm";
+import { db, events, handRaises, rooms, sessions } from "@/db";
 import { assertMember, getUserId } from "@/lib/auth";
 import { verifySpeakerKey, type StageRole } from "@/lib/livekit";
 import { getAttendee } from "@/lib/public";
 
-export type StageCredentials = { t?: string; speaker?: string; host?: string };
+export type StageCredentials = { t?: string; speaker?: string; host?: string; guest?: string };
 
 /**
  * Works out who is joining a session and with what role.
@@ -24,6 +24,7 @@ export async function resolveStageAccess(sessionId: string, creds: StageCredenti
   let identity = "";
   let name = "";
   let registrationId: string | null = null;
+  let guest = false;
 
   if (creds.host) {
     const userId = await getUserId();
@@ -47,14 +48,26 @@ export async function resolveStageAccess(sessionId: string, creds: StageCredenti
     const reg = await getAttendee(row.event.id, creds.t);
     // Attendees can only enter while the event is live.
     if (reg && row.event.status === "live") {
-      role = "attendee";
       identity = `att-${reg.id}`;
       name = reg.name;
       registrationId = reg.id;
+      role = "attendee";
+      // An attendee the host brought on stage joins as a speaker (camera and mic).
+      if (creds.guest) {
+        const [hand] = await db
+          .select({ status: handRaises.status })
+          .from(handRaises)
+          .where(and(eq(handRaises.sessionId, sessionId), eq(handRaises.registrationId, reg.id)))
+          .limit(1);
+        if (hand?.status === "invited") {
+          role = "speaker";
+          guest = true;
+        }
+      }
     }
   }
   if (!role) return { ...row, role: null as null };
 
   const sessionRooms = await db.select().from(rooms).where(eq(rooms.sessionId, sessionId)).orderBy(rooms.name);
-  return { ...row, role, identity, name, registrationId, rooms: sessionRooms };
+  return { ...row, role, identity, name, registrationId, guest, rooms: sessionRooms };
 }

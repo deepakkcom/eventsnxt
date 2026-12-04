@@ -9,6 +9,7 @@ import {
   uniqueIndex,
   index,
   primaryKey,
+  jsonb,
 } from "drizzle-orm/pg-core";
 
 /* ---------- Enums ---------- */
@@ -193,6 +194,71 @@ export const sessionQuestions = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [index("questions_session_idx").on(t.sessionId), index("questions_registration_idx").on(t.registrationId)],
+);
+
+/* ---------- Polls ---------- */
+
+export const pollKindEnum = pgEnum("poll_kind", ["single", "multiple", "rating", "nps", "word_cloud", "open_text", "quiz"]);
+export const pollStatusEnum = pgEnum("poll_status", ["draft", "open", "closed"]);
+export const pollResultsEnum = pgEnum("poll_results", ["live", "after_close", "hidden"]);
+
+/** A poll on a session. Prepared as a draft, opened live, then closed. */
+export const polls = pgTable(
+  "polls",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    question: text("question").notNull(),
+    kind: pollKindEnum("kind").notNull(),
+    /** Choices for single / multiple / quiz. */
+    options: jsonb("options").$type<string[]>().default([]).notNull(),
+    /** Index of the right answer (quiz only). */
+    correctIndex: integer("correct_index"),
+    showResults: pollResultsEnum("show_results").default("live").notNull(),
+    status: pollStatusEnum("status").default("draft").notNull(),
+    openedAt: timestamp("opened_at", { withTimezone: true }),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("polls_session_idx").on(t.sessionId)],
+);
+
+/** One answer per attendee per poll. Shape depends on the poll kind (see lib/polls.ts). */
+export const pollResponses = pgTable(
+  "poll_responses",
+  {
+    pollId: uuid("poll_id")
+      .notNull()
+      .references(() => polls.id, { onDelete: "cascade" }),
+    registrationId: uuid("registration_id").notNull(),
+    name: text("name").notNull(),
+    answer: jsonb("answer").$type<number[] | number | string>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.pollId, t.registrationId] })],
+);
+
+/* ---------- Raise hand ---------- */
+
+export const handStatusEnum = pgEnum("hand_status", ["raised", "invited", "lowered"]);
+
+/** Attendees asking to speak. "invited" lets them join the stage with camera and mic. */
+export const handRaises = pgTable(
+  "hand_raises",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    registrationId: uuid("registration_id").notNull(),
+    name: text("name").notNull(),
+    status: handStatusEnum("status").default("raised").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("hand_session_registration").on(t.sessionId, t.registrationId)],
 );
 
 /** One upvote per attendee per question. */

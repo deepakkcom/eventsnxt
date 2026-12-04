@@ -26,7 +26,9 @@ export type PublicQuestion = {
 };
 
 type Cached = { at: number; questions: PublicQuestion[]; onStage: PublicQuestion | null };
-const cache = new Map<string, Cached>();
+// Shared across module copies (server actions and route handlers) so invalidation reaches every reader.
+const gq = globalThis as unknown as { __esQaCache?: Map<string, Cached> };
+const cache = (gq.__esQaCache ??= new Map<string, Cached>());
 const TTL_MS = 3000;
 
 /**

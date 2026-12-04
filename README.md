@@ -141,6 +141,18 @@ Roles are defined in `src/lib/permissions.ts` and enforced in every page and act
 - The public question list is cached for 3 seconds and attendees refresh every 7–10 seconds, so large audiences
   don't overload the database.
 
+## Polls, reactions and raise hand
+
+- **Polls** (event page → *Q&A and polls* → *Polls*): prepare drafts in 7 formats (single choice, multiple choice,
+  1–5 rating, NPS, word cloud, open text, quiz). Launch and close them from the console, or from the stage panel
+  (hosts and speakers). One poll is open at a time. Results show live, when closed, or never (organizers only);
+  quiz answers and the leaderboard appear when the quiz closes; open-text answers are only for the team.
+- **Reactions** 👏 ❤️ 😂 🎉 🙌 float over the video for attendees, broadcast viewers and speakers.
+  Counts are kept in memory per server (move to Redis if you ever run several instances).
+- **Raise hand**: attendees raise a hand on stage sessions; hosts see *Hands* on the stage panel, click
+  *Bring on stage* (the attendee gets a "Join the stage" button and appears with camera and mic, even in broadcast
+  mode) and *Remove* to take them off again.
+
 ## Broadcast mode
 
 Use it for audiences above ~300 (cheaper per viewer) and always above 1,000 (LiveKit Ship's connection limit), or

@@ -1,5 +1,5 @@
 import "server-only";
-import { AccessToken, EgressClient, StreamOutput, StreamProtocol } from "livekit-server-sdk";
+import { AccessToken, EgressClient, RoomServiceClient, StreamOutput, StreamProtocol } from "livekit-server-sdk";
 import { SignJWT, jwtVerify } from "jose";
 
 export function livekitConfigured() {
@@ -96,5 +96,17 @@ export async function stopStageBroadcast(egressId: string) {
   } catch (err) {
     // Already stopped (e.g. the room emptied): treat as success.
     console.warn("[broadcast] stopEgress", err);
+  }
+}
+
+/** Removes someone from a room (e.g. a guest the host takes off stage). Ignores "not found". */
+export async function removeFromRoom(roomId: string, identity: string) {
+  try {
+    await new RoomServiceClient(livekitApiUrl(), process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET).removeParticipant(
+      livekitRoomName(roomId),
+      identity,
+    );
+  } catch (err) {
+    console.warn("[livekit] removeParticipant", err);
   }
 }

@@ -2,8 +2,13 @@
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { answeredLive, pushToStage } from "@/app/qa-actions";
+import { setHand, setPollStatus } from "@/app/live-actions";
+import { PollResultsView, type PollData } from "./PollViews";
+import { useReactions } from "./Reactions";
 
 type Q = { id: string; body: string; name: string; votes: number };
+type PollItem = { id: string; question: string; kind: string; status: "draft" | "open" | "closed" };
+type Hand = { id: string; name: string; status: "raised" | "invited" };
 
 /**
  * Beside the stage. Speakers see only the "Next question" the moderators sent, so they aren't
@@ -21,6 +26,11 @@ export default function StageQAPanel({
   const [onStage, setOnStage] = useState<Q | null>(null);
   const [queue, setQueue] = useState<Q[]>([]);
   const [isHost, setIsHost] = useState(false);
+  const [poll, setPoll] = useState<PollData | null>(null);
+  const [pollList, setPollList] = useState<PollItem[]>([]);
+  const [hands, setHands] = useState<Hand[]>([]);
+  const [tab, setTab] = useState<"questions" | "polls" | "hands">("questions");
+  const reactions = useReactions();
   const [pending, start] = useTransition();
   const credsKey = JSON.stringify(creds);
 
@@ -32,6 +42,11 @@ export default function StageQAPanel({
     setOnStage(d.onStage);
     setQueue(d.queue);
     setIsHost(d.isHost);
+    setPoll(d.poll);
+    setPollList(d.polls);
+    setHands(d.hands);
+    reactions?.report(d.reactions ?? {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId, credsKey]);
 
   useEffect(() => {
@@ -42,6 +57,11 @@ export default function StageQAPanel({
 
   const done = () => start(async () => { await answeredLive(sessionId, JSON.parse(credsKey)); await load(); });
   const send = (id: string | null) => start(async () => { await pushToStage(sessionId, id); await load(); });
+  const pollAction = (id: string, status: "open" | "closed") =>
+    start(async () => { await setPollStatus(sessionId, id, status, JSON.parse(credsKey)); await load(); });
+  const handAction = (id: string, action: "invite" | "lower") =>
+    start(async () => { await setHand(sessionId, id, action); await load(); });
+  const raised = hands.filter((h) => h.status === "raised").length;
 
   return (
     <aside className="flex h-full w-80 shrink-0 flex-col border-l border-slate-800 bg-slate-900 text-slate-200">
@@ -64,21 +84,30 @@ export default function StageQAPanel({
           </div>
         ) : (
           <p className="mt-2 text-sm text-slate-500">
-            {isHost ? "Send a question to the speakers from the list below or the moderation console." : "The moderators will send questions here."}
+            {isHost ? "Send a question to the speakers from Top questions or the moderation console." : "The moderators will send questions here."}
           </p>
         )}
       </div>
 
-      {isHost && (
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex items-center justify-between px-4 pt-3 text-xs text-slate-400">
-            <span>Top questions</span>
-            {moderationUrl && <a href={moderationUrl} target="_blank" className="text-indigo-300 hover:text-white">Full console ↗</a>}
-          </div>
-          <div className="flex-1 space-y-2 overflow-y-auto p-3">
-            {queue.length === 0 && <p className="text-sm text-slate-500">No approved questions yet.</p>}
+      <div className="flex border-b border-slate-800 text-xs">
+        {(isHost ? (["questions", "polls", "hands"] as const) : (["polls"] as const)).map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            className={`flex-1 px-2 py-2 font-medium ${(tab === t || (!isHost && t === "polls")) ? "border-b-2 border-indigo-400 text-white" : "text-slate-400 hover:text-slate-200"}`}
+          >
+            {t === "questions" ? "Top questions" : t === "polls" ? `Polls${poll?.status === "open" ? " •" : ""}` : `Hands${raised ? ` (${raised})` : ""}`}
+          </button>
+        ))}
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 text-sm">
+        {isHost && tab === "questions" && (
+          <>
+            {moderationUrl && <a href={moderationUrl} target="_blank" className="block text-right text-xs text-indigo-300 hover:text-white">Full console ↗</a>}
+            {queue.length === 0 && <p className="text-slate-500">No approved questions yet.</p>}
             {queue.map((q) => (
-              <div key={q.id} className="rounded-lg bg-slate-800 p-3 text-sm">
+              <div key={q.id} className="rounded-lg bg-slate-800 p-3">
                 <p>{q.body}</p>
                 <div className="mt-2 flex items-center justify-between text-xs text-slate-400">
                   <span>▲ {q.votes} · {q.name}</span>
@@ -86,9 +115,49 @@ export default function StageQAPanel({
                 </div>
               </div>
             ))}
-          </div>
-        </div>
-      )}
+          </>
+        )}
+
+        {(tab === "polls" || !isHost) && (
+          <>
+            {poll && (
+              <div className="rounded-lg border border-slate-700 p-3">
+                <p className="text-xs text-slate-400">{poll.status === "open" ? "Live now" : "Just closed"} · {poll.responses} responses</p>
+                <p className="mb-2 font-medium">{poll.question}</p>
+                <PollResultsView poll={poll} dark />
+              </div>
+            )}
+            {pollList.length === 0 && <p className="text-slate-500">No polls prepared. Moderators create them in the console.</p>}
+            {pollList.map((p) => (
+              <div key={p.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-800 px-3 py-2">
+                <span className="min-w-0 truncate" title={p.question}>{p.question}</span>
+                {p.status === "open" ? (
+                  <button onClick={() => pollAction(p.id, "closed")} disabled={pending} className="shrink-0 rounded bg-slate-600 px-2 py-0.5 text-xs">Close</button>
+                ) : (
+                  <button onClick={() => pollAction(p.id, "open")} disabled={pending} className="shrink-0 rounded bg-indigo-600 px-2 py-0.5 text-xs text-white">
+                    {p.status === "closed" ? "Reopen" : "Launch"}
+                  </button>
+                )}
+              </div>
+            ))}
+          </>
+        )}
+
+        {isHost && tab === "hands" && (
+          <>
+            {hands.length === 0 && <p className="text-slate-500">No raised hands. Attendees can raise a hand from their panel.</p>}
+            {hands.map((h) => (
+              <div key={h.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-800 px-3 py-2">
+                <span>✋ {h.name}{h.status === "invited" && <span className="ml-1 text-xs text-green-400">on stage</span>}</span>
+                <div className="flex gap-2 text-xs">
+                  {h.status === "raised" && <button onClick={() => handAction(h.id, "invite")} disabled={pending} className="rounded bg-green-600 px-2 py-0.5 text-white">Bring on stage</button>}
+                  <button onClick={() => handAction(h.id, "lower")} disabled={pending} className="text-slate-300 hover:text-white">{h.status === "invited" ? "Remove" : "Dismiss"}</button>
+                </div>
+              </div>
+            ))}
+          </>
+        )}
+      </div>
     </aside>
   );
 }

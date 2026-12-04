@@ -148,7 +148,7 @@ export default async function EventAdmin({
                   )}
                   {canModerate && s.type !== "breakout" && (
                     <Link href={`/dashboard/events/${event.id}/qa?session=${s.id}`} className="btn-secondary" target="_blank">
-                      Moderate Q&amp;A
+                      Q&amp;A and polls
                     </Link>
                   )}
                   {canStage && <details className="text-sm">

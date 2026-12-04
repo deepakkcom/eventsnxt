@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { askQuestion, voteQuestion } from "@/app/qa-actions";
+import { answerPoll, raiseHand, react } from "@/app/live-actions";
+import { PollAnswerCard, type PollData } from "./PollViews";
+import { REACTION_EMOJIS, useReactions } from "./Reactions";
 
 type Q = { id: string; body: string; name: string; votes: number; status: "approved" | "answered"; answerText: string | null; onStage: boolean };
 type Data = {
@@ -12,13 +15,29 @@ type Data = {
   mine: { id: string; status: string }[];
   help: { id: string; body: string; answerText: string | null; createdAt: string }[];
   voted: string[];
+  poll: PollData | null;
+  myAnswer: unknown;
+  leaderboard: { name: string; correct: number; answered: number }[];
+  reactions: Record<string, number>;
+  hand: "raised" | "invited" | "lowered" | null;
+  canRaiseHand: boolean;
 };
 
 /**
  * Attendee Q&A: ask questions, upvote others', see answers, and a private Help tab.
  * Refreshes every ~8 seconds (with jitter so a big audience doesn't refresh in step).
  */
-export default function AttendeeQA({ sessionId, accessToken }: { sessionId: string; accessToken: string }) {
+export default function AttendeeQA({
+  sessionId,
+  accessToken,
+  onStageHref,
+}: {
+  sessionId: string;
+  accessToken: string;
+  /** Where to go when the host invites this attendee on stage. */
+  onStageHref?: string;
+}) {
+  const reactions = useReactions();
   const [data, setData] = useState<Data | null>(null);
   const [tab, setTab] = useState<"questions" | "help">("questions");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -27,7 +46,11 @@ export default function AttendeeQA({ sessionId, accessToken }: { sessionId: stri
 
   const load = useCallback(async () => {
     const r = await fetch(`/api/sessions/${sessionId}/qa?t=${encodeURIComponent(accessToken)}`, { cache: "no-store" });
-    if (r.ok) setData(await r.json());
+    if (!r.ok) return;
+    const d: Data = await r.json();
+    setData(d);
+    reactions?.report(d.reactions ?? {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId, accessToken]);
 
   useEffect(() => {
@@ -65,12 +88,59 @@ export default function AttendeeQA({ sessionId, accessToken }: { sessionId: stri
     });
   }
 
+  function answer(a: unknown) {
+    if (!data?.poll) return;
+    const pollId = data.poll.id;
+    start(async () => {
+      const r = await answerPoll(sessionId, accessToken, pollId, a);
+      if (!r.ok) setMsg({ ok: false, text: r.error });
+      await load();
+    });
+  }
+
+  function sendReaction(e: string) {
+    reactions?.local(e);
+    react(sessionId, accessToken, e);
+  }
+
+  function toggleHand() {
+    const up = data?.hand !== "raised" && data?.hand !== "invited";
+    start(async () => {
+      await raiseHand(sessionId, accessToken, up);
+      await load();
+    });
+  }
+
   const waiting = data?.mine.filter((m) => m.status === "pending").length ?? 0;
   const open = data?.questions.filter((q) => q.status === "approved") ?? [];
   const answered = data?.questions.filter((q) => q.status === "answered") ?? [];
 
   return (
     <div className="flex h-full flex-col rounded-xl border border-slate-800 bg-slate-900 text-slate-200">
+      {data?.hand === "invited" && onStageHref && (
+        <div className="border-b border-green-700 bg-green-600/20 p-3 text-sm">
+          <p className="font-semibold text-green-300">The host has invited you on stage</p>
+          <a href={onStageHref} className="mt-2 inline-block rounded-lg bg-green-600 px-3 py-1.5 font-medium text-white hover:bg-green-500">
+            Join the stage with camera and mic
+          </a>
+        </div>
+      )}
+      {data?.poll && (
+        <div className="max-h-[45%] overflow-y-auto border-b border-slate-800 bg-slate-900/80 p-3 text-sm">
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-indigo-300">{data.poll.kind === "quiz" ? "Quiz" : "Poll"}</p>
+          <PollAnswerCard key={data.poll.id + data.poll.status} poll={data.poll} myAnswer={data.myAnswer} onAnswer={answer} pending={pending} />
+          {data.leaderboard.length > 0 && (
+            <div className="mt-3 rounded-lg bg-slate-800 p-2">
+              <p className="text-xs font-semibold text-amber-300">Leaderboard</p>
+              <ol className="mt-1 space-y-0.5 text-xs">
+                {data.leaderboard.slice(0, 5).map((l, i) => (
+                  <li key={i} className="flex justify-between"><span>{i + 1}. {l.name}</span><span>{l.correct}/{l.answered}</span></li>
+                ))}
+              </ol>
+            </div>
+          )}
+        </div>
+      )}
       <div className="flex border-b border-slate-800 text-sm">
         {(["questions", "help"] as const).map((t) => (
           <button
@@ -144,6 +214,26 @@ export default function AttendeeQA({ sessionId, accessToken }: { sessionId: stri
         )}
       </div>
 
+      {data?.open && (
+        <div className="flex items-center justify-between gap-2 border-t border-slate-800 px-3 py-2">
+          <div className="flex gap-1">
+            {REACTION_EMOJIS.map((e) => (
+              <button key={e} onClick={() => sendReaction(e)} className="rounded-md px-1.5 py-0.5 text-xl transition hover:scale-125 hover:bg-slate-800" aria-label={`React ${e}`}>
+                {e}
+              </button>
+            ))}
+          </div>
+          {data.canRaiseHand && onStageHref && (
+            <button
+              onClick={toggleHand}
+              disabled={pending}
+              className={`rounded-lg px-2.5 py-1 text-xs font-medium ${data.hand === "raised" || data.hand === "invited" ? "bg-amber-500 text-slate-900" : "bg-slate-800 text-slate-200 hover:bg-slate-700"}`}
+            >
+              ✋ {data.hand === "raised" ? "Hand raised (lower)" : data.hand === "invited" ? "Invited" : "Raise hand"}
+            </button>
+          )}
+        </div>
+      )}
       <form ref={form} action={send} className="border-t border-slate-800 p-3">
         {tab === "questions" && waiting > 0 && <p className="mb-2 text-xs text-amber-300">{waiting} of your questions waiting for review</p>}
         <textarea

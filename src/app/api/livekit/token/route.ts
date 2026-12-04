@@ -11,6 +11,7 @@ const body = z.object({
   t: z.string().optional(),
   speaker: z.string().optional(),
   host: z.string().optional(),
+  guest: z.string().optional(),
   displayName: z.string().trim().max(60).optional(),
 });
 
@@ -34,7 +35,7 @@ export async function POST(req: Request) {
   if (!room) return NextResponse.json({ error: "Room not found" }, { status: 404 });
 
   // Hosts and speakers type their own name; attendees use their registered name.
-  const name = access.role === "attendee" ? access.name : displayName || access.name;
+  const name = access.role === "attendee" || access.guest ? access.name : displayName || access.name;
 
   const token = await createLivekitToken({
     roomId: room.id,
