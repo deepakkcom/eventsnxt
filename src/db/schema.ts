@@ -141,6 +141,10 @@ export const sessions = pgTable(
     /** LiveKit egress sending the stage to Mux while the broadcast is running. */
     egressId: text("egress_id"),
     broadcastStartedAt: timestamp("broadcast_started_at", { withTimezone: true }),
+    /** A test broadcast: the host and the platforms' previews see it, attendees don't. */
+    broadcastTest: boolean("broadcast_test").default(false).notNull(),
+    /** Mux recordings made by test broadcasts, never offered as replays. */
+    testAssetIds: jsonb("test_asset_ids").$type<string[]>().default([]).notNull(),
     // Replay (Mux recording of the broadcast)
     replayAssetId: text("replay_asset_id"),
     replayPlaybackId: text("replay_playback_id"),

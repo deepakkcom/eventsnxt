@@ -24,8 +24,12 @@ export default function BroadcastViewer({
     <main className="mx-auto grid max-w-7xl gap-4 p-4 lg:grid-cols-3">
       <div className="lg:col-span-2">
         <div className="relative">
-          {/* Remount the player when the broadcast starts so it picks up the stream straight away. */}
-          <KeynotePlayer key={broadcasting ? "live" : "idle"} playbackId={playbackId} title={title} />
+          {/* The player only loads once the broadcast is on, so nothing (e.g. a test) plays before then. */}
+          {broadcasting ? (
+            <KeynotePlayer playbackId={playbackId} title={title} />
+          ) : (
+            <div className="aspect-video w-full bg-black" />
+          )}
           <ReactionsOverlay />
           {!broadcasting && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/70 text-center text-slate-200">

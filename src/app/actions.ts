@@ -10,7 +10,7 @@ import { assertMember, createSession, destroySession, getUserId, requireUser, se
 import { can, type Capability } from "@/lib/permissions";
 import { sendEmail } from "@/lib/email";
 import { appUrl, fmtDateTime, parseLocal, shortId, slugify, TIMEZONES, token } from "@/lib/util";
-import { createMuxLiveStream, deleteRecording, latestRecording, muxIngestUrl } from "@/lib/mux";
+import { activeAssetId, createMuxLiveStream, deleteRecording, latestRecording, muxIngestUrl } from "@/lib/mux";
 import { startStageBroadcast, stopStageBroadcast } from "@/lib/livekit";
 import { isAdminEmail, requireAdmin } from "@/lib/admin";
 import { PLANS } from "@/lib/plans";
@@ -229,17 +229,24 @@ async function loadOwnedSession(sessionId: string, cap: Capability = "run_stage"
 
 export type BroadcastResult = { ok: true } | { ok: false; error: string };
 
-/** Host action: start sending the stage to Mux. */
-export async function startBroadcast(sessionId: string): Promise<BroadcastResult> {
+/**
+ * Host action: start sending the stage to Mux (and any other platforms).
+ * A test broadcast works before the event is live; attendees don't see it, but the
+ * host's preview and the platforms (YouTube, LinkedIn…) receive it.
+ */
+export async function startBroadcast(sessionId: string, test = false): Promise<BroadcastResult> {
   const { session, event } = await loadOwnedSession(sessionId);
   if (!session.muxStreamKey) return { ok: false, error: "Turn on broadcast mode for this session first." };
   if (session.egressId) return { ok: true };
-  if (event.status !== "live") return { ok: false, error: "Click Go live on the event first." };
+  if (!test && event.status !== "live") return { ok: false, error: "Click Go live on the event first, or run a test broadcast." };
   const [stage] = await db.select().from(rooms).where(eq(rooms.sessionId, sessionId)).limit(1);
   if (!stage) return { ok: false, error: "This session has no stage." };
   try {
     const egressId = await startStageBroadcast(stage.id, muxIngestUrl(session.muxStreamKey));
-    await db.update(sessions).set({ egressId, broadcastStartedAt: new Date() }).where(eq(sessions.id, sessionId));
+    await db
+      .update(sessions)
+      .set({ egressId, broadcastStartedAt: new Date(), broadcastTest: test, testAssetIds: test ? session.testAssetIds : await keepRealRecording(session) })
+      .where(eq(sessions.id, sessionId));
     return { ok: true };
   } catch (err) {
     console.error("[broadcast] start failed", err);
@@ -247,11 +254,42 @@ export async function startBroadcast(sessionId: string): Promise<BroadcastResult
   }
 }
 
+/**
+ * If a real broadcast starts within Mux's reconnect window after a test, Mux keeps writing
+ * the same recording, so it's no longer a test recording.
+ */
+async function keepRealRecording(session: typeof sessions.$inferSelect) {
+  if (!session.testAssetIds.length || !session.muxLiveStreamId) return session.testAssetIds;
+  const active = await activeAssetId(session.muxLiveStreamId);
+  return session.testAssetIds.filter((id) => id !== active);
+}
+
+/** Host action: turn a running test broadcast into the real one, without interrupting it. */
+export async function goLiveFromTest(sessionId: string): Promise<BroadcastResult> {
+  const { session, event } = await loadOwnedSession(sessionId);
+  if (!session.egressId) return { ok: false, error: "The test broadcast has stopped. Start the broadcast again." };
+  if (event.status !== "live") return { ok: false, error: "Click Go live on the event first." };
+  await db
+    .update(sessions)
+    .set({ broadcastTest: false, broadcastStartedAt: new Date(), testAssetIds: await keepRealRecording(session) })
+    .where(eq(sessions.id, sessionId));
+  return { ok: true };
+}
+
 /** Host action: stop the broadcast. Mux finishes the recording a few minutes later. */
 export async function stopBroadcast(sessionId: string): Promise<BroadcastResult> {
   const { session } = await loadOwnedSession(sessionId);
   if (session.egressId) await stopStageBroadcast(session.egressId);
-  await db.update(sessions).set({ egressId: null, broadcastStartedAt: null }).where(eq(sessions.id, sessionId));
+  // Remember a test's recording so it's never published as the replay (deleted when one is).
+  let testAssetIds = session.testAssetIds;
+  if (session.broadcastTest && session.muxLiveStreamId) {
+    const id = await activeAssetId(session.muxLiveStreamId);
+    if (id && !testAssetIds.includes(id)) testAssetIds = [...testAssetIds, id];
+  }
+  await db
+    .update(sessions)
+    .set({ egressId: null, broadcastStartedAt: null, broadcastTest: false, testAssetIds })
+    .where(eq(sessions.id, sessionId));
   return { ok: true };
 }
 
@@ -264,15 +302,17 @@ export async function publishReplay(eventId: string, sessionId: string) {
   if (!s?.muxLiveStreamId) redirect(`/dashboard/events/${eventId}?error=Only+broadcast+sessions+are+recorded`);
   const [plan] = await db.select({ months: workspaces.replayMonths }).from(workspaces).where(eq(workspaces.id, e.workspaceId)).limit(1);
   if (!plan || plan.months < 1) redirect(`/dashboard/events/${eventId}?error=Replays+aren't+included+in+your+plan.+Upgrade+or+ask+us+for+a+quote.`);
-  const rec = await latestRecording(s.muxLiveStreamId);
+  const rec = await latestRecording(s.muxLiveStreamId, s.testAssetIds);
   if (!rec) redirect(`/dashboard/events/${eventId}?error=No+finished+recording+yet.+Mux+needs+a+few+minutes+after+the+broadcast+stops.`);
   const [ws] = await db.select({ months: workspaces.replayMonths }).from(workspaces).where(eq(workspaces.id, e.workspaceId)).limit(1);
   const until = new Date();
   until.setMonth(until.getMonth() + Math.max(1, ws?.months ?? 1));
   await db
     .update(sessions)
-    .set({ replayAssetId: rec.assetId, replayPlaybackId: rec.playbackId, replayUntil: until })
+    .set({ replayAssetId: rec.assetId, replayPlaybackId: rec.playbackId, replayUntil: until, testAssetIds: [] })
     .where(eq(sessions.id, sessionId));
+  // Test recordings are no longer needed; deleting them stops storage charges.
+  for (const id of s.testAssetIds) await deleteRecording(id);
   revalidatePath(`/dashboard/events/${eventId}`);
 }
 

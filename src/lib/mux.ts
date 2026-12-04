@@ -38,14 +38,27 @@ export async function createMuxLiveStream() {
   };
 }
 
-/** The most recent recording of a live stream, ready to play, or null if there isn't one yet. */
-export async function latestRecording(liveStreamId: string) {
+/** The recording Mux is currently writing for a live stream (also during its reconnect window). */
+export async function activeAssetId(liveStreamId: string) {
+  const mux = client();
+  if (!mux) return null;
+  try {
+    const stream = await mux.video.liveStreams.retrieve(liveStreamId);
+    return stream.active_asset_id ?? null;
+  } catch (err) {
+    console.warn("[mux] active asset", err);
+    return null;
+  }
+}
+
+/** The most recent recording of a live stream, ready to play, or null if there isn't one yet. Skips `exclude` (test broadcasts). */
+export async function latestRecording(liveStreamId: string, exclude: string[] = []) {
   const mux = client();
   if (!mux) return null;
   const stream = await mux.video.liveStreams.retrieve(liveStreamId);
   const ids = [...(stream.recent_asset_ids ?? [])];
   if (stream.active_asset_id && !ids.includes(stream.active_asset_id)) ids.push(stream.active_asset_id);
-  for (const id of ids.reverse()) {
+  for (const id of ids.reverse().filter((x) => !exclude.includes(x))) {
     const asset = await mux.video.assets.retrieve(id);
     if (asset.status === "ready" && asset.playback_ids?.[0]?.id) {
       return { assetId: asset.id, playbackId: asset.playback_ids[0].id, durationSec: asset.duration ?? 0 };

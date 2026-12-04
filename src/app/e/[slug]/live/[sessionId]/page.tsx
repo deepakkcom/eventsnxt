@@ -68,6 +68,8 @@ export default async function LivePage({ params, searchParams }: Props) {
 
   const broadcastMode = Boolean(session.muxPlaybackId) && session.type !== "breakout";
   const broadcasting = Boolean(session.egressId);
+  /** What attendees see: a test broadcast stays hidden from them. */
+  const attendeeBroadcasting = broadcasting && !session.broadcastTest;
   const alsoTo =
     access.role === "host" && session.muxLiveStreamId
       ? (await db.select({ platform: streamTargets.platform, label: streamTargets.label }).from(streamTargets).where(eq(streamTargets.sessionId, session.id))).map(
@@ -88,7 +90,7 @@ export default async function LivePage({ params, searchParams }: Props) {
             accessToken={creds.t}
             playbackId={session.muxPlaybackId!}
             title={session.title}
-            broadcasting={broadcasting}
+            broadcasting={attendeeBroadcasting}
             onStageHref={onStageHref}
           />
         </div>
@@ -147,7 +149,14 @@ export default async function LivePage({ params, searchParams }: Props) {
         {broadcastMode && role === "host" && (
           <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900 px-4 py-2 text-xs text-slate-400">
             <span>Broadcast mode: attendees watch the stream; their questions reach you through the moderators.</span>
-            <BroadcastControls sessionId={session.id} broadcasting={broadcasting} alsoTo={alsoTo} />
+            <BroadcastControls
+              sessionId={session.id}
+              broadcasting={broadcasting}
+              test={session.broadcastTest}
+              eventLive={event.status === "live"}
+              playbackId={session.muxPlaybackId!}
+              alsoTo={alsoTo}
+            />
           </div>
         )}
         <div className={`flex min-h-0 flex-1 ${role === "attendee" ? "flex-col lg:flex-row" : ""}`}>

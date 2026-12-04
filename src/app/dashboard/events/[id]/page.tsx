@@ -192,7 +192,9 @@ export default async function EventAdmin({
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-medium">Broadcast mode on</span>
-                          {s.egressId ? (
+                          {s.egressId && s.broadcastTest ? (
+                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Test broadcast running</span>
+                          ) : s.egressId ? (
                             <span className="rounded-full bg-red-500 px-2 py-0.5 text-xs font-semibold text-white">Broadcasting</span>
                           ) : (
                             <span className="badge">Not broadcasting</span>
@@ -202,12 +204,22 @@ export default async function EventAdmin({
                           Attendees watch the stream (any audience size) and send questions; speakers present on the stage. The
                           host starts and stops the broadcast from the stage. Each broadcast is recorded.
                         </p>
+                        <p className="text-slate-600">
+                          <strong>Before the event:</strong> join as host and press <em>Test broadcast</em> to check the picture and sound.
+                          Attendees can&apos;t see a test, and its recording is never used as the replay.
+                        </p>
                         <div className="border-t border-slate-200 pt-2">
                           {(() => {
                             const ts = targetRows.filter((t) => t.sessionId === s.id);
                             return (
                               <>
                                 <p className="font-medium">Also stream to YouTube, LinkedIn or Facebook</p>
+                                {maxTargets > 0 && (
+                                  <p className="mt-1 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                                    <strong>Plan ahead:</strong> platforms can only be added or removed while this session isn&apos;t broadcasting
+                                    (a test broadcast counts too). Set them up before the event, then run a test broadcast to check them.
+                                  </p>
+                                )}
                                 {ts.length > 0 && (
                                   <ul className="mt-1 space-y-1">
                                     {ts.map((t) => {
@@ -235,7 +247,7 @@ export default async function EventAdmin({
                                     Not included in your plan. <Link href="/pricing" className="text-indigo-600">Upgrade or get a quote</Link>.
                                   </p>
                                 ) : s.egressId ? (
-                                  <p className="mt-1 text-xs text-slate-500">Platforms can be added or removed after the broadcast stops.</p>
+                                  <p className="mt-1 text-xs text-slate-500">Locked while broadcasting: platforms can be added or removed after the broadcast stops.</p>
                                 ) : ts.length < maxTargets ? (
                                   <>
                                     <p className="mt-1 text-xs text-slate-500">

@@ -57,6 +57,13 @@
       "when": 1796372507272,
       "tag": "0007_stream_targets",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796373355613,
+      "tag": "0008_broadcast_test",
+      "breakpoints": true
     }
   ]
 }
