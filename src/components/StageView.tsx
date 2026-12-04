@@ -1,46 +1,52 @@
 "use client";
 
-import { useState } from "react";
-import { Track } from "livekit-client";
+import { useState, useTransition } from "react";
 import {
-  CarouselLayout,
   Chat,
   ConnectionStateToast,
   ControlBar,
-  FocusLayout,
-  FocusLayoutContainer,
-  GridLayout,
   LayoutContextProvider,
-  ParticipantTile,
   RoomAudioRenderer,
-  isTrackReference,
   useCreateLayoutContext,
+  useLocalParticipant,
   useParticipants,
-  useTracks,
+  useRoomInfo,
 } from "@livekit/components-react";
-import { isPresenter } from "@/lib/stage";
+import { isPresenter, roleFromMetadata } from "@/lib/stage";
+import { layoutFromRoomMetadata, STAGE_LAYOUTS, type LayoutState, type StageLayout } from "@/lib/stage-layout";
+import { setStageLayout } from "@/app/live-actions";
+import StageTiles from "./StageTiles";
 
 /**
  * Stage for webinars, panels and keynotes: only hosts and speakers get video tiles.
  * Attendees are counted ("12 watching") and can chat, but don't take up space on stage.
- * A shared screen takes the main area with speakers in a strip beside it.
+ * The host picks the layout for everyone (and the broadcast); others can pick their own view.
  */
-export default function StageView() {
+export default function StageView({
+  sessionId,
+  initialLayout,
+  canDirect = false,
+}: {
+  sessionId: string;
+  initialLayout: LayoutState;
+  /** Known from the page (host link + run_stage), so the layout bar shows before video connects. */
+  canDirect?: boolean;
+}) {
   const layoutContext = useCreateLayoutContext();
   const [showChat, setShowChat] = useState(false);
 
   const participants = useParticipants();
-  const tracks = useTracks(
-    [
-      { source: Track.Source.Camera, withPlaceholder: true },
-      { source: Track.Source.ScreenShare, withPlaceholder: false },
-    ],
-    { onlySubscribed: false },
-  );
-
-  const onStage = tracks.filter((t) => isPresenter(t.participant));
-  const screenShare = onStage.find((t) => isTrackReference(t) && t.source === Track.Source.ScreenShare);
   const audience = participants.filter((p) => !isPresenter(p)).length;
+  const presenters = participants.filter((p) => isPresenter(p));
+
+  const { metadata } = useRoomInfo();
+  const directed = layoutFromRoomMetadata(metadata) ?? initialLayout;
+  const { localParticipant } = useLocalParticipant();
+  const isHost = canDirect || roleFromMetadata(localParticipant.metadata) === "host";
+
+  // Viewers can override the host's choice for their own screen only.
+  const [own, setOwn] = useState<StageLayout | "follow">("follow");
+  const view: LayoutState = isHost || own === "follow" ? directed : { layout: own, spotlight: null };
 
   return (
     <LayoutContextProvider value={layoutContext} onWidgetChange={(w) => setShowChat(w.showChat)}>
@@ -49,27 +55,27 @@ export default function StageView() {
           <div className="pointer-events-none absolute left-3 top-3 z-10 rounded-full bg-black/60 px-3 py-1 text-xs text-white">
             {audience} watching
           </div>
+          <div className="absolute right-3 top-3 z-10">
+            {isHost ? (
+              <HostLayoutBar sessionId={sessionId} current={directed} presenters={presenters.map((p) => ({ id: p.identity, name: p.name || p.identity }))} />
+            ) : (
+              <label className="flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1 text-xs text-white">
+                View
+                <select
+                  aria-label="Choose your view"
+                  value={own}
+                  onChange={(e) => setOwn(e.target.value as StageLayout | "follow")}
+                  className="rounded bg-transparent text-xs text-white outline-none [&>option]:text-slate-900"
+                >
+                  <option value="follow">Host&apos;s choice ({STAGE_LAYOUTS[directed.layout].label})</option>
+                  <option value="speaker">Speaker focus</option>
+                  <option value="grid">Grid</option>
+                </select>
+              </label>
+            )}
+          </div>
 
-          {onStage.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center text-slate-400">
-              Waiting for the speakers to join…
-            </div>
-          ) : screenShare && isTrackReference(screenShare) ? (
-            <div className="lk-focus-layout-wrapper">
-              <FocusLayoutContainer>
-                <CarouselLayout tracks={onStage.filter((t) => t !== screenShare)}>
-                  <ParticipantTile />
-                </CarouselLayout>
-                <FocusLayout trackRef={screenShare} />
-              </FocusLayoutContainer>
-            </div>
-          ) : (
-            <div className="lk-grid-layout-wrapper">
-              <GridLayout tracks={onStage}>
-                <ParticipantTile />
-              </GridLayout>
-            </div>
-          )}
+          <StageTiles layout={view.layout} spotlight={view.spotlight} />
 
           <ControlBar controls={{ chat: true }} />
         </div>
@@ -78,5 +84,68 @@ export default function StageView() {
       <RoomAudioRenderer />
       <ConnectionStateToast />
     </LayoutContextProvider>
+  );
+}
+
+/** Host/producer: layout for everyone on stage and in the broadcast. */
+function HostLayoutBar({
+  sessionId,
+  current,
+  presenters,
+}: {
+  sessionId: string;
+  current: LayoutState;
+  presenters: { id: string; name: string }[];
+}) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [pickSpot, setPickSpot] = useState(false);
+
+  function choose(layout: StageLayout, spotlight: string | null = null) {
+    setError(null);
+    setPickSpot(false);
+    start(async () => {
+      const r = await setStageLayout(sessionId, layout, spotlight);
+      if (!r.ok) setError(r.error);
+    });
+  }
+
+  const btn = (on: boolean) =>
+    `rounded-full px-2.5 py-1 text-xs font-medium ${on ? "bg-white text-slate-900" : "text-white hover:bg-white/15"}`;
+  const spotName = presenters.find((p) => p.id === current.spotlight)?.name;
+
+  return (
+    <div className="relative flex flex-col items-end gap-1">
+      <div className="flex items-center gap-0.5 rounded-full bg-black/70 p-0.5" title="Layout for everyone, including the broadcast">
+        <span className="px-2 text-[11px] text-slate-300">Layout for all</span>
+        <button disabled={pending} onClick={() => choose("speaker")} className={btn(current.layout === "speaker")} title={STAGE_LAYOUTS.speaker.help}>
+          Speaker focus
+        </button>
+        <button disabled={pending} onClick={() => choose("grid")} className={btn(current.layout === "grid")} title={STAGE_LAYOUTS.grid.help}>
+          Grid
+        </button>
+        <button
+          disabled={pending}
+          onClick={() => setPickSpot((v) => !v)}
+          className={btn(current.layout === "spotlight")}
+          title={STAGE_LAYOUTS.spotlight.help}
+          aria-expanded={pickSpot}
+        >
+          Spotlight{current.layout === "spotlight" && spotName ? `: ${spotName}` : ""} ▾
+        </button>
+      </div>
+      {pickSpot && (
+        <div className="w-56 rounded-lg bg-slate-900 p-1 text-sm text-white shadow-xl ring-1 ring-white/10">
+          <p className="px-2 py-1 text-[11px] text-slate-400">Show only…</p>
+          {presenters.length === 0 && <p className="px-2 py-1 text-xs text-slate-400">No speakers on stage yet</p>}
+          {presenters.map((p) => (
+            <button key={p.id} onClick={() => choose("spotlight", p.id)} className="block w-full rounded px-2 py-1.5 text-left hover:bg-white/10">
+              {p.name}
+            </button>
+          ))}
+        </div>
+      )}
+      {error && <span className="rounded bg-red-600 px-2 py-0.5 text-xs text-white">{error}</span>}
+    </div>
   );
 }

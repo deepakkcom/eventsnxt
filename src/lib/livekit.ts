@@ -1,4 +1,6 @@
 import "server-only";
+import type { LayoutState, StageLayout } from "@/lib/stage-layout";
+import { appUrl } from "@/lib/util";
 import { AccessToken, EgressClient, RoomServiceClient, StreamOutput, StreamProtocol } from "livekit-server-sdk";
 import { SignJWT, jwtVerify } from "jose";
 
@@ -78,16 +80,34 @@ function egressClient() {
 }
 
 /**
- * Starts sending a room's speakers (speaker layout, 1080p) to an RTMP destination such as Mux.
+ * Starts sending a room's speakers to an RTMP destination such as Mux. LiveKit's recorder
+ * opens our own broadcast page (/broadcast-view/<session>), which follows the host's layout
+ * live. Set BROADCAST_TEMPLATE=livekit to fall back to LiveKit's built-in layouts.
  * Returns the egress id, needed to stop it.
  */
-export async function startStageBroadcast(roomId: string, rtmpUrl: string) {
+export async function startStageBroadcast(roomId: string, rtmpUrl: string, sessionId: string, layout: StageLayout) {
+  const builtIn = process.env.BROADCAST_TEMPLATE === "livekit";
   const info = await egressClient().startRoomCompositeEgress(
     livekitRoomName(roomId),
     new StreamOutput({ protocol: StreamProtocol.RTMP, urls: [rtmpUrl] }),
-    { layout: "speaker" },
+    builtIn
+      ? { layout: layout === "grid" ? "grid" : layout === "spotlight" ? "single-speaker" : "speaker" }
+      : { layout, customBaseUrl: `${appUrl()}/broadcast-view/${sessionId}` },
   );
   return info.egressId;
+}
+
+/** Tells everyone in the room (and the broadcast page) the host's layout, instantly. */
+export async function setRoomLayout(roomId: string, state: LayoutState) {
+  try {
+    await new RoomServiceClient(livekitApiUrl(), process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET).updateRoomMetadata(
+      livekitRoomName(roomId),
+      JSON.stringify(state),
+    );
+  } catch (err) {
+    // The room may not exist yet (nobody has joined); the page reads the saved layout then.
+    console.warn("[livekit] updateRoomMetadata", err);
+  }
 }
 
 export async function stopStageBroadcast(egressId: string) {

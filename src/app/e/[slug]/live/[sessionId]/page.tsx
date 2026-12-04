@@ -12,6 +12,7 @@ import AutoRefresh from "@/components/AutoRefresh";
 import { eq } from "drizzle-orm";
 import { db, streamTargets } from "@/db";
 import { STREAM_PLATFORMS } from "@/lib/stream-platforms";
+import { isStageLayout } from "@/lib/stage-layout";
 
 type Props = {
   params: Promise<{ slug: string; sessionId: string }>;
@@ -169,6 +170,10 @@ export default async function LivePage({ params, searchParams }: Props) {
                 askName={role !== "attendee" && !isGuest}
                 layout="stage"
                 guest={isGuest ? { audienceHref } : undefined}
+                stageLayout={{
+                  layout: isStageLayout(session.stageLayout) ? session.stageLayout : "speaker",
+                  spotlight: session.spotlightIdentity,
+                }}
               />
             ) : (
               <p className="p-8 text-slate-400">This session has no stage room.</p>

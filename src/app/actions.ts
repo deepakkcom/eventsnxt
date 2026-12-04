@@ -10,8 +10,9 @@ import { assertMember, createSession, destroySession, getUserId, requireUser, se
 import { can, type Capability } from "@/lib/permissions";
 import { sendEmail } from "@/lib/email";
 import { appUrl, fmtDateTime, parseLocal, shortId, slugify, TIMEZONES, token } from "@/lib/util";
+import { isStageLayout } from "@/lib/stage-layout";
 import { activeAssetId, createMuxLiveStream, deleteRecording, latestRecording, muxErrorText, muxIngestUrl } from "@/lib/mux";
-import { startStageBroadcast, stopStageBroadcast } from "@/lib/livekit";
+import { setRoomLayout, startStageBroadcast, stopStageBroadcast } from "@/lib/livekit";
 import { isAdminEmail, requireAdmin } from "@/lib/admin";
 import { PLANS } from "@/lib/plans";
 
@@ -251,7 +252,9 @@ export async function startBroadcast(sessionId: string, test = false): Promise<B
   const [stage] = await db.select().from(rooms).where(eq(rooms.sessionId, sessionId)).limit(1);
   if (!stage) return { ok: false, error: "This session has no stage." };
   try {
-    const egressId = await startStageBroadcast(stage.id, muxIngestUrl(session.muxStreamKey));
+    const layout = isStageLayout(session.stageLayout) ? session.stageLayout : "speaker";
+    await setRoomLayout(stage.id, { layout, spotlight: session.spotlightIdentity });
+    const egressId = await startStageBroadcast(stage.id, muxIngestUrl(session.muxStreamKey), sessionId, layout);
     await db
       .update(sessions)
       .set({ egressId, broadcastStartedAt: new Date(), broadcastTest: test, testAssetIds: test ? session.testAssetIds : await keepRealRecording(session) })

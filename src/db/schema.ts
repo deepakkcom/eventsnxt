@@ -143,6 +143,10 @@ export const sessions = pgTable(
     broadcastStartedAt: timestamp("broadcast_started_at", { withTimezone: true }),
     /** A test broadcast: the host and the platforms' previews see it, attendees don't. */
     broadcastTest: boolean("broadcast_test").default(false).notNull(),
+    /** Stage layout chosen by the host/producer: speaker | grid | spotlight. Also drives the broadcast. */
+    stageLayout: text("stage_layout").default("speaker").notNull(),
+    /** LiveKit identity of the person in the spotlight (layout "spotlight"). */
+    spotlightIdentity: text("spotlight_identity"),
     /** Mux recordings made by test broadcasts, never offered as replays. */
     testAssetIds: jsonb("test_asset_ids").$type<string[]>().default([]).notNull(),
     // Replay (Mux recording of the broadcast)

@@ -6,6 +6,7 @@ import { DisconnectReason } from "livekit-client";
 import { leaveStage } from "@/app/live-actions";
 import GuestStageBar from "./GuestStageBar";
 import StageView from "./StageView";
+import type { LayoutState } from "@/lib/stage-layout";
 import "@livekit/components-styles";
 
 type Props = {
@@ -17,10 +18,12 @@ type Props = {
   layout?: "stage" | "room";
   /** An attendee brought on stage: preview camera/mic first; return to the audience if removed. */
   guest?: { audienceHref: string };
+  /** The host's saved stage layout (live changes arrive through the room). */
+  stageLayout?: LayoutState;
 };
 
 /** Joins a LiveKit room. Hosts/speakers get mic, camera and screen share; stage attendees watch and chat. */
-export default function LiveStage({ sessionId, roomId, creds, askName, layout = "room", guest }: Props) {
+export default function LiveStage({ sessionId, roomId, creds, askName, layout = "room", guest, stageLayout }: Props) {
   const [choices, setChoices] = useState<LocalUserChoices | null>(null);
   const [displayName, setDisplayName] = useState("");
   const [ready, setReady] = useState(!askName && !guest);
@@ -114,7 +117,11 @@ export default function LiveStage({ sessionId, roomId, creds, askName, layout = 
       data-lk-theme="default"
       style={{ height: "100%" }}
     >
-      {layout === "stage" ? <StageView /> : <VideoConference />}
+      {layout === "stage" ? (
+          <StageView sessionId={sessionId} initialLayout={stageLayout ?? { layout: "speaker", spotlight: null }} canDirect={Boolean(creds.host)} />
+        ) : (
+          <VideoConference />
+        )}
     </LiveKitRoom>
   );
 

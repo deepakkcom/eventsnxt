@@ -4,7 +4,8 @@ import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db, events, handRaises, pollResponses, polls, rooms, sessions } from "@/db";
 import { assertMember, getUserId } from "@/lib/auth";
-import { removeFromRoom, verifySpeakerKey } from "@/lib/livekit";
+import { removeFromRoom, setRoomLayout, verifySpeakerKey } from "@/lib/livekit";
+import { isStageLayout, type StageLayout } from "@/lib/stage-layout";
 import { attendeeForSession } from "@/lib/qa";
 import { invalidatePolls } from "@/lib/polls";
 import { addReaction } from "@/lib/reactions";
@@ -167,5 +168,33 @@ export async function leaveStage(sessionId: string, accessToken: string): Promis
     const [stage] = await db.select().from(rooms).where(eq(rooms.sessionId, sessionId)).limit(1);
     if (stage) await removeFromRoom(stage.id, `att-${reg.id}`);
   }
+  return { ok: true };
+}
+
+/**
+ * Host/producer: choose the stage layout. It switches instantly for everyone on the stage
+ * and in the broadcast (via LiveKit room metadata), and is saved for people who join later.
+ */
+export async function setStageLayout(sessionId: string, layout: StageLayout, spotlight: string | null = null): Promise<LiveResult> {
+  if (!isStageLayout(layout)) return { ok: false, error: "Unknown layout" };
+  if (layout === "spotlight" && !spotlight) return { ok: false, error: "Choose who to put in the spotlight." };
+  const userId = await getUserId();
+  if (!userId) return { ok: false, error: "Not signed in" };
+  const [row] = await db
+    .select({ workspaceId: events.workspaceId })
+    .from(sessions)
+    .innerJoin(events, eq(events.id, sessions.eventId))
+    .where(eq(sessions.id, sessionId))
+    .limit(1);
+  if (!row) return { ok: false, error: "Session not found" };
+  try {
+    await assertMember(userId, row.workspaceId, "run_stage");
+  } catch {
+    return { ok: false, error: "Only hosts and producers can change the layout." };
+  }
+  const spot = layout === "spotlight" ? spotlight!.slice(0, 200) : null;
+  await db.update(sessions).set({ stageLayout: layout, spotlightIdentity: spot }).where(eq(sessions.id, sessionId));
+  const [stage] = await db.select({ id: rooms.id }).from(rooms).where(eq(rooms.sessionId, sessionId)).limit(1);
+  if (stage) await setRoomLayout(stage.id, { layout, spotlight: spot });
   return { ok: true };
 }
