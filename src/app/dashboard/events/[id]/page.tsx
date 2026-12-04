@@ -7,6 +7,7 @@ import { can } from "@/lib/permissions";
 import { createSpeakerKey } from "@/lib/livekit";
 import { MUX_RTMP_URL, simulcastStatuses } from "@/lib/mux";
 import { maskKey, STREAM_PLATFORMS } from "@/lib/stream-platforms";
+import { isAdminEmail } from "@/lib/admin";
 import { addStreamTarget, removeStreamTarget } from "@/app/stream-actions";
 import StreamTargetForm from "@/components/StreamTargetForm";
 import { appUrl, fmtDateTime, toLocalInput } from "@/lib/util";
@@ -70,7 +71,8 @@ export default async function EventAdmin({
     ? await db.select().from(streamTargets).where(inArray(streamTargets.sessionId, sessionRows.map((s) => s.id))).orderBy(asc(streamTargets.createdAt))
     : [];
   const [wsLimits] = await db.select({ maxStreamTargets: workspaces.maxStreamTargets }).from(workspaces).where(eq(workspaces.id, event.workspaceId)).limit(1);
-  const maxTargets = Math.min(6, wsLimits?.maxStreamTargets ?? 0);
+  // Platform admins aren't limited in their own testing, like with events.
+  const maxTargets = isAdminEmail(user.email) ? 6 : Math.min(6, wsLimits?.maxStreamTargets ?? 0);
   // While a session is broadcasting, show whether each platform is receiving it.
   const targetStatus: Record<string, string> = {};
   for (const s of sessionRows) {

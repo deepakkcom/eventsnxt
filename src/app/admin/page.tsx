@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/admin";
 import { PLANS, type PlanKey } from "@/lib/plans";
 import { adminDeleteExpiredRecordings, adminSetPlan } from "@/app/actions";
 import AdminPlanFields from "@/components/AdminPlanFields";
+import { liveStatus } from "@/lib/live-status";
 
 export const dynamic = "force-dynamic";
 
@@ -55,8 +56,28 @@ export default async function AdminPage({
     { events: 0, regs: 0, attended: 0 },
   );
 
+  const live = await liveStatus();
+
   return (
     <div className="mx-auto max-w-7xl px-6 py-8">
+      <div
+        className={`mb-6 rounded-lg border px-4 py-3 text-sm ${
+          live.busy ? "border-red-200 bg-red-50 text-red-900" : "border-emerald-200 bg-emerald-50 text-emerald-900"
+        }`}
+      >
+        {live.busy ? (
+          <>
+            <strong>Live now:</strong> {live.liveEvents} live {live.liveEvents === 1 ? "event" : "events"}, {live.broadcasts}{" "}
+            {live.broadcasts === 1 ? "broadcast" : "broadcasts"}, {live.sessionsNow} {live.sessionsNow === 1 ? "session" : "sessions"} running or
+            starting within {live.leadMinutes} minutes. <strong>Deploys are on hold</strong>: new code waits and goes out automatically
+            afterwards. For an urgent fix, put <code>[deploy now]</code> in the commit message.
+          </>
+        ) : (
+          <>
+            <strong>All quiet:</strong> no live events and nothing starting within {live.leadMinutes} minutes. Safe to deploy.
+          </>
+        )}
+      </div>
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Platform admin</h1>
         <div className="flex gap-4 text-sm">

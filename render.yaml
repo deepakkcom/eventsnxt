@@ -8,7 +8,10 @@ services:
     region: singapore        # closest Render region to India
     buildCommand: npm ci && npm run build
     startCommand: npm run start:render   # applies DB migrations, then starts Next.js
-    healthCheckPath: /
+    healthCheckPath: /api/health   # new versions get traffic only after this answers
+    # Deploy only after GitHub checks pass. The "Live event guard" check waits while an
+    # event is live, so pushes never restart the app mid-event (see .github/workflows).
+    autoDeployTrigger: checksPass
     envVars:
       - key: NODE_VERSION
         value: "22"

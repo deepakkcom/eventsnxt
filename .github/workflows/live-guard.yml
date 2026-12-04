@@ -1,0 +1,46 @@
+# Holds back deploys while an event is live (or starts within the hour).
+# Render is set to auto-deploy only after this check passes (autoDeployTrigger: checksPass),
+# so a push during a live event waits here and deploys automatically once events are over.
+# Urgent fix during an event? Put [deploy now] in the commit message to skip the wait.
+name: Live event guard
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: live-guard
+  cancel-in-progress: true # a newer push replaces an older waiting one
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit -p .
+
+  wait-for-quiet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300 # gives up after 5 hours; then deploy by hand from Render
+    steps:
+      - name: Wait until no event is live
+        env:
+          SITE: https://eventsnxt.com
+          SKIP: ${{ contains(github.event.head_commit.message, '[deploy now]') }}
+        run: |
+          if [ "$SKIP" = "true" ]; then echo "[deploy now] in commit message: not waiting."; exit 0; fi
+          for i in $(seq 1 58); do
+            s=$(curl -fsS --max-time 15 "$SITE/api/live-status" || echo '{"busy":false,"unreachable":true}')
+            echo "$(date -u +%H:%M) $s"
+            if echo "$s" | grep -q '"busy":false'; then echo "No live events. OK to deploy."; exit 0; fi
+            echo "An event is live or starting soon. Checking again in 5 minutes."
+            sleep 300
+          done
+          echo "Still busy after ~5 hours. Deploy manually from Render when it's safe."; exit 1

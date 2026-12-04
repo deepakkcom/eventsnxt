@@ -48,7 +48,7 @@ export async function addStreamTarget(eventId: string, sessionId: string, formDa
 
   const [ws] = await db.select({ max: workspaces.maxStreamTargets }).from(workspaces).where(eq(workspaces.id, event.workspaceId)).limit(1);
   const [{ n }] = await db.select({ n: count() }).from(streamTargets).where(eq(streamTargets.sessionId, sessionId));
-  const allowed = Math.min(ws?.max ?? 0, MAX_SIMULCAST_TARGETS);
+  const allowed = (await viewerIsAdmin()) ? MAX_SIMULCAST_TARGETS : Math.min(ws?.max ?? 0, MAX_SIMULCAST_TARGETS);
   if (allowed === 0) back(eventId, "Streaming to other platforms isn't included in your plan. Upgrade or ask us for a quote.");
   if (n >= allowed) back(eventId, `Your plan allows ${allowed} ${allowed === 1 ? "platform" : "platforms"} per session. Remove one first, or ask us for more.`);
 
