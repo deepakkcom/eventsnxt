@@ -64,3 +64,38 @@ export async function deleteRecording(assetId: string) {
     console.warn("[mux] delete asset", assetId, err);
   }
 }
+
+/* ---------- "Also stream to" (Mux simulcast) ---------- */
+
+/** Mux allows up to 6 simulcast targets per live stream. */
+export const MAX_SIMULCAST_TARGETS = 6;
+
+/**
+ * Adds another platform that receives a copy of the broadcast. Mux only accepts this
+ * while the live stream is idle, so it's set up before the broadcast starts.
+ */
+export async function addSimulcastTarget(liveStreamId: string, url: string, streamKey: string, passthrough: string) {
+  const mux = client();
+  if (!mux) throw new Error("Mux is not configured");
+  const t = await mux.video.liveStreams.createSimulcastTarget(liveStreamId, { url, stream_key: streamKey, passthrough });
+  return t.id;
+}
+
+export async function removeSimulcastTarget(liveStreamId: string, targetId: string) {
+  const mux = client();
+  if (!mux) return;
+  await mux.video.liveStreams.deleteSimulcastTarget(liveStreamId, targetId);
+}
+
+/** Status of each simulcast target (idle, starting, broadcasting, errored), keyed by Mux target id. */
+export async function simulcastStatuses(liveStreamId: string): Promise<Record<string, string>> {
+  const mux = client();
+  if (!mux) return {};
+  try {
+    const stream = await mux.video.liveStreams.retrieve(liveStreamId);
+    return Object.fromEntries((stream.simulcast_targets ?? []).map((t) => [t.id, t.status]));
+  } catch (err) {
+    console.warn("[mux] simulcast status", err);
+    return {};
+  }
+}

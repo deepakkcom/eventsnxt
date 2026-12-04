@@ -9,6 +9,7 @@ import { adminSaveQuote, adminSetQuoteStatus } from "@/app/actions";
 export const dynamic = "force-dynamic";
 
 type SP = {
+  stream?: string;
   billing?: string;
   events?: string;
   attendees?: string;
@@ -35,7 +36,8 @@ export default async function AdminQuotes({ searchParams }: { searchParams: Prom
   const discount = Math.min(50, Math.max(0, Number(sp.discount) || 0));
   const recordingMonths = Math.min(36, Math.max(0, Number(sp.rec) || 0));
   const replayPercent = Math.min(100, Math.max(0, Number(sp.replay) || 20));
-  const input = { billing, events, attendees, hours, recordingMonths, replayPercent };
+  const streamPlatforms = Math.min(6, Math.max(0, Number(sp.stream) || 0));
+  const input = { billing, events, attendees, hours, recordingMonths, replayPercent, streamPlatforms };
 
   const auto = quote(input);
   // Monthly-equivalent price used for margin maths.
@@ -91,6 +93,9 @@ export default async function AdminQuotes({ searchParams }: { searchParams: Prom
             </label>
             <label className="block text-sm">Replay viewers (% of attendees)
               <input name="replay" type="number" min={0} max={100} step={5} defaultValue={replayPercent} className="input mt-1" />
+            </label>
+            <label className="block text-sm">Also stream to (platforms)
+              <input name="stream" type="number" min={0} max={6} defaultValue={streamPlatforms} className="input mt-1" />
             </label>
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -151,6 +156,7 @@ export default async function AdminQuotes({ searchParams }: { searchParams: Prom
                 <tr className="border-t border-slate-100"><td className="py-1">Broadcasting ({events * hours} h)</td><td>—</td><td>{fmtInr(events * hours * costs.broadcastPerHour)}</td></tr>
                 <tr className="border-t border-slate-100"><td className="py-1">Recording storage{b.needsRecording ? ` (${recordingMonths} mo, steady state)` : ""}</td><td>—</td><td>{fmtInr(b.storageCost)}</td></tr>
                 <tr className="border-t border-slate-100"><td className="py-1">Replay viewing ({b.addOns.replayPct}%)</td><td>—</td><td>{fmtInr(b.full.replayCost)}</td></tr>
+                <tr className="border-t border-slate-100"><td className="py-1">Streaming to {streamPlatforms} other platform(s)</td><td>{fmtInr(b.simulcastCost + (streamPlatforms ? events * hours * costs.broadcastPerHour : 0))}</td><td>{fmtInr(b.simulcastCost)}</td></tr>
                 <tr className="border-t border-slate-100"><td className="py-1">Total video cost</td><td>{fmtInr(b.full.livekitCost)}</td><td>{fmtInr(b.full.muxCost)}</td></tr>
                 <tr className="border-t border-slate-100"><td className="py-1">Payment fee</td><td>{fmtInr(b.paymentFee)}</td><td>{fmtInr(b.paymentFee)}</td></tr>
                 <tr className="border-t border-slate-100 font-medium">
@@ -196,6 +202,7 @@ export default async function AdminQuotes({ searchParams }: { searchParams: Prom
                 <input type="hidden" name="hours" value={hours} />
                 <input type="hidden" name="recordingMonths" value={recordingMonths} />
                 <input type="hidden" name="replayPercent" value={replayPercent} />
+                <input type="hidden" name="streamPlatforms" value={streamPlatforms} />
                 <input type="hidden" name="price" value={chosenCustomerPrice} />
                 <input name="name" placeholder="Contact name" className="input" required />
                 <input name="company" placeholder="Organization" className="input" required />
@@ -220,7 +227,7 @@ export default async function AdminQuotes({ searchParams }: { searchParams: Prom
             {quotes.length === 0 && <tr><td colSpan={6} className="p-3 text-slate-500">No quote requests yet.</td></tr>}
             {quotes.map((q) => {
               const h = q.hoursPerEvent / 10;
-              const reopen = `/admin/quotes?billing=${q.billing}&events=${q.eventsPerMonth}&attendees=${q.attendeesPerEvent}&hours=${h}&rec=${q.recordingMonths}&replay=${q.replayPercent}`;
+              const reopen = `/admin/quotes?billing=${q.billing}&events=${q.eventsPerMonth}&attendees=${q.attendeesPerEvent}&hours=${h}&rec=${q.recordingMonths}&replay=${q.replayPercent}&stream=${q.streamPlatforms}`;
               return (
                 <tr key={q.id} className="border-b border-slate-100 align-top">
                   <td className="p-3 whitespace-nowrap">
@@ -236,6 +243,7 @@ export default async function AdminQuotes({ searchParams }: { searchParams: Prom
                     {q.eventsPerMonth} × {q.attendeesPerEvent.toLocaleString("en-IN")} × {h}h
                     <div className="text-xs text-slate-500">
                       {q.billing.replace("_", "-")} · {q.recordingMonths ? `rec ${q.recordingMonths} mo, replay ${q.replayPercent}%` : "no recordings"}
+                      {q.streamPlatforms > 0 && ` · +${q.streamPlatforms} platform(s)`}
                     </div>
                   </td>
                   <td className="p-3 whitespace-nowrap">{q.quotedInr != null ? fmtInr(q.quotedInr) : <span className="text-amber-700">Manual</span>}</td>

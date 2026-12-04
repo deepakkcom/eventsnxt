@@ -65,6 +65,10 @@ export default function LiveStage({ sessionId, roomId, creds, askName, layout = 
             }}
           />
         </div>
+        <p className="max-w-md text-center text-xs text-slate-500">
+          If your browser or antivirus (such as Kaspersky or Norton) asks whether this site can use your camera or microphone, choose
+          Allow.
+        </p>
         <button
           onClick={async () => {
             if (creds.t) await leaveStage(sessionId, creds.t);

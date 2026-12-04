@@ -30,6 +30,7 @@ export default function PlanCard({
             <li>Large audiences and multi-day events</li>
             <li>Custom limits and invoicing</li>
             <li>Unlimited team, longer replay storage, SSO and dedicated support</li>
+            <li>Stream to YouTube, LinkedIn and Facebook at once</li>
           </>
         ) : (
           <>
@@ -48,6 +49,11 @@ export default function PlanCard({
               {p.replayMonths > 0
                 ? `Recordings and replays kept ${p.replayMonths} ${p.replayMonths === 1 ? "month" : "months"}`
                 : "Recordings and replays: add-on (get a quote)"}
+            </li>
+            <li>
+              {p.streamTargets > 0
+                ? `Also stream to ${p.streamTargets === 1 ? "1 platform" : `${p.streamTargets} platforms`} (YouTube, LinkedIn, Facebook)`
+                : "Streaming to YouTube or LinkedIn: add-on (get a quote)"}
             </li>
           </>
         )}

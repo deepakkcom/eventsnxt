@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { asc, desc, eq, inArray } from "drizzle-orm";
-import { db, events, registrations, rooms, sessions } from "@/db";
+import { db, events, registrations, rooms, sessions, streamTargets, workspaces } from "@/db";
 import { assertMember, requireUser } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { createSpeakerKey } from "@/lib/livekit";
-import { MUX_RTMP_URL } from "@/lib/mux";
+import { MUX_RTMP_URL, simulcastStatuses } from "@/lib/mux";
+import { maskKey, STREAM_PLATFORMS } from "@/lib/stream-platforms";
+import { addStreamTarget, removeStreamTarget } from "@/app/stream-actions";
+import StreamTargetForm from "@/components/StreamTargetForm";
 import { appUrl, fmtDateTime, toLocalInput } from "@/lib/util";
 import SessionFormatFields from "@/components/SessionFormatFields";
 import {
@@ -40,7 +43,7 @@ export default async function EventAdmin({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; streamSaved?: string }>;
 }) {
   const { id } = await params;
   const { error } = await searchParams;
@@ -63,6 +66,18 @@ export default async function EventAdmin({
     ? await db.select().from(rooms).where(inArray(rooms.sessionId, sessionRows.map((s) => s.id))).orderBy(asc(rooms.name))
     : [];
   const regs = await db.select().from(registrations).where(eq(registrations.eventId, id)).orderBy(desc(registrations.createdAt));
+  const targetRows = sessionRows.length
+    ? await db.select().from(streamTargets).where(inArray(streamTargets.sessionId, sessionRows.map((s) => s.id))).orderBy(asc(streamTargets.createdAt))
+    : [];
+  const [wsLimits] = await db.select({ maxStreamTargets: workspaces.maxStreamTargets }).from(workspaces).where(eq(workspaces.id, event.workspaceId)).limit(1);
+  const maxTargets = Math.min(6, wsLimits?.maxStreamTargets ?? 0);
+  // While a session is broadcasting, show whether each platform is receiving it.
+  const targetStatus: Record<string, string> = {};
+  for (const s of sessionRows) {
+    if (s.egressId && s.muxLiveStreamId && targetRows.some((t) => t.sessionId === s.id)) {
+      Object.assign(targetStatus, await simulcastStatuses(s.muxLiveStreamId));
+    }
+  }
 
   const speakerKeys = Object.fromEntries(
     await Promise.all(sessionRows.map(async (s) => [s.id, await createSpeakerKey(s.id)] as const)),
@@ -187,6 +202,55 @@ export default async function EventAdmin({
                           Attendees watch the stream (any audience size) and send questions; speakers present on the stage. The
                           host starts and stops the broadcast from the stage. Each broadcast is recorded.
                         </p>
+                        <div className="border-t border-slate-200 pt-2">
+                          {(() => {
+                            const ts = targetRows.filter((t) => t.sessionId === s.id);
+                            return (
+                              <>
+                                <p className="font-medium">Also stream to YouTube, LinkedIn or Facebook</p>
+                                {ts.length > 0 && (
+                                  <ul className="mt-1 space-y-1">
+                                    {ts.map((t) => {
+                                      const st = t.muxTargetId ? targetStatus[t.muxTargetId] : undefined;
+                                      return (
+                                        <li key={t.id} className="flex flex-wrap items-center gap-2">
+                                          <span className="font-medium">{t.label || STREAM_PLATFORMS[t.platform].label}</span>
+                                          <span className="font-mono text-xs text-slate-500">key {maskKey(t.streamKey)}</span>
+                                          {s.egressId ? (
+                                            st === "broadcasting" ? <span className="rounded-full bg-red-500 px-2 py-0.5 text-xs font-semibold text-white">Live</span>
+                                            : st === "errored" ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">Not reaching {STREAM_PLATFORMS[t.platform].label}: check the stream key</span>
+                                            : <span className="badge">Connecting…</span>
+                                          ) : (
+                                            <form action={removeStreamTarget.bind(null, event.id, s.id, t.id)}>
+                                              <button className="text-xs text-red-600">Remove</button>
+                                            </form>
+                                          )}
+                                        </li>
+                                      );
+                                    })}
+                                  </ul>
+                                )}
+                                {maxTargets === 0 ? (
+                                  <p className="mt-1 text-xs text-slate-500">
+                                    Not included in your plan. <Link href="/pricing" className="text-indigo-600">Upgrade or get a quote</Link>.
+                                  </p>
+                                ) : s.egressId ? (
+                                  <p className="mt-1 text-xs text-slate-500">Platforms can be added or removed after the broadcast stops.</p>
+                                ) : ts.length < maxTargets ? (
+                                  <>
+                                    <p className="mt-1 text-xs text-slate-500">
+                                      Set up a live stream on the platform and paste its key here. When you press Start broadcast on the stage, it goes
+                                      there too (on YouTube and LinkedIn you may also need to press Go live there). Your plan includes {maxTargets} {maxTargets === 1 ? "platform" : "platforms"} per session.
+                                    </p>
+                                    <StreamTargetForm action={addStreamTarget.bind(null, event.id, s.id)} />
+                                  </>
+                                ) : (
+                                  <p className="mt-1 text-xs text-slate-500">You&apos;ve used all {maxTargets} {maxTargets === 1 ? "platform" : "platforms"} in your plan for this session.</p>
+                                )}
+                              </>
+                            );
+                          })()}
+                        </div>
                         <details>
                           <summary className="cursor-pointer text-xs text-indigo-600">Stream from OBS or an encoder instead</summary>
                           <p className="mt-1 font-mono text-xs">Server: {MUX_RTMP_URL}</p>

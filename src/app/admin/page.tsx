@@ -47,6 +47,7 @@ export default async function AdminPage({
     months: PLANS[k].interval === "month" ? 1 : PLANS[k].interval === "year" ? 12 : k === "one_time" ? 3 : 0,
     replayMonths: PLANS[k].replayMonths,
     teamSeats: PLANS[k].teamSeats,
+    streamTargets: PLANS[k].streamTargets,
   }));
 
   const totals = rows.reduce(
@@ -117,7 +118,7 @@ export default async function AdminPage({
                     <input type="hidden" name="workspaceId" value={ws.id} />
                     <AdminPlanFields
                       plans={planOptions}
-                      current={{ plan: ws.plan, maxEvents: ws.maxEvents, maxAttendeesPerEvent: ws.maxAttendeesPerEvent, replayMonths: ws.replayMonths, maxSeats: ws.maxSeats }}
+                      current={{ plan: ws.plan, maxEvents: ws.maxEvents, maxAttendeesPerEvent: ws.maxAttendeesPerEvent, replayMonths: ws.replayMonths, maxSeats: ws.maxSeats, maxStreamTargets: ws.maxStreamTargets }}
                     />
                     <button className="btn-secondary py-1">Save</button>
                     <span className="w-full text-xs text-slate-400">

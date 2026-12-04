@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-type PlanInfo = { key: string; label: string; maxEvents: number; maxAttendeesPerEvent: number; months: number; replayMonths: number; teamSeats: number };
+type PlanInfo = { key: string; label: string; maxEvents: number; maxAttendeesPerEvent: number; months: number; replayMonths: number; teamSeats: number; streamTargets: number };
 
 /**
  * Plan picker for the admin form. Choosing a plan fills in its default limits and
@@ -13,7 +13,7 @@ export default function AdminPlanFields({
   current,
 }: {
   plans: PlanInfo[];
-  current: { plan: string; maxEvents: number; maxAttendeesPerEvent: number; replayMonths: number; maxSeats: number };
+  current: { plan: string; maxEvents: number; maxAttendeesPerEvent: number; replayMonths: number; maxSeats: number; maxStreamTargets: number };
 }) {
   const [plan, setPlan] = useState(current.plan);
   const [maxEvents, setMaxEvents] = useState(String(current.maxEvents));
@@ -21,6 +21,7 @@ export default function AdminPlanFields({
   const [months, setMonths] = useState("0");
   const [replayMonths, setReplayMonths] = useState(String(current.replayMonths));
   const [seats, setSeats] = useState(String(current.maxSeats));
+  const [targets, setTargets] = useState(String(current.maxStreamTargets));
 
   function choose(key: string) {
     setPlan(key);
@@ -31,6 +32,7 @@ export default function AdminPlanFields({
     setMonths(String(p.months));
     setReplayMonths(String(p.replayMonths));
     setSeats(String(p.teamSeats));
+    setTargets(String(p.streamTargets));
   }
 
   return (
@@ -48,6 +50,9 @@ export default function AdminPlanFields({
       </label>
       <label className="text-xs text-slate-500">Team seats
         <input name="maxSeats" type="number" min={1} value={seats} onChange={(e) => setSeats(e.target.value)} className="input mt-0.5 w-16 py-1" />
+      </label>
+      <label className="text-xs text-slate-500">Stream to platforms
+        <input name="maxStreamTargets" type="number" min={0} max={6} value={targets} onChange={(e) => setTargets(e.target.value)} className="input mt-0.5 w-16 py-1" />
       </label>
       <label className="text-xs text-slate-500">Replays kept (months)
         <input name="replayMonths" type="number" min={0} max={36} value={replayMonths} onChange={(e) => setReplayMonths(e.target.value)} className="input mt-0.5 w-20 py-1" />

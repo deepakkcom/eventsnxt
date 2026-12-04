@@ -111,6 +111,15 @@ export default function QuoteForm() {
             <option value="100">Nearly everyone</option>
           </select>
         </div>
+        <div className="sm:col-span-2">
+          <label className="label">Also stream live to YouTube, LinkedIn or Facebook?</label>
+          <select name="streamPlatforms" defaultValue="0" className="input">
+            <option value="0">No, only on EventsNxt</option>
+            <option value="1">Yes, 1 platform</option>
+            <option value="2">Yes, 2 platforms</option>
+            <option value="3">Yes, 3 platforms</option>
+          </select>
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">

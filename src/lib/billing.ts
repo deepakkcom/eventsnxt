@@ -54,6 +54,7 @@ export async function applyPlan(opts: {
         maxAttendeesPerEvent: p.maxAttendeesPerEvent,
         replayMonths: p.replayMonths,
         maxSeats: p.teamSeats,
+        maxStreamTargets: p.streamTargets,
         planRenewsAt: new Date(Date.now() + renews * 86400_000),
       })
       .where(eq(workspaces.id, opts.workspaceId));

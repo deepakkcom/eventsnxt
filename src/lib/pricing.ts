@@ -19,6 +19,7 @@ const MUX_DELIVERY_PER_MIN = 0.001; // per viewer-minute after the free allowanc
 const MUX_INPUT_PER_MIN = 0.03125; // live input, 1080p
 const MUX_STORAGE_PER_MIN_MONTH = 0.003; // recordings kept, per minute per month
 const LIVEKIT_EGRESS_PER_MIN = 0.02; // LiveKit Ship transcode/export (stage → Mux), per minute
+const MUX_SIMULCAST_PER_MIN = 0.02; // per simulcast target, while broadcasting
 const PAYMENT_FEE = 0.0236; // Razorpay ~2% + 18% GST on the fee
 
 /**
@@ -40,6 +41,8 @@ const MIN_ONE_TIME = 9999;
 const RECORDING_FEE_PER_HOUR = 300; // per recorded hour: covers broadcasting (LiveKit export + Mux input, ~₹292/h)
 const STORAGE_PRICE_PER_HOUR_MONTH = 50; // per recorded hour, per month kept beyond the included period
 const REPLAY_PRICE_PER_VIEWER_HOUR = 15; // per hour of replay watched beyond the included share
+/** "Also stream to" YouTube/LinkedIn/Facebook (customer price, INR per platform per broadcast hour; cost ~₹114). */
+const STREAM_PRICE_PER_PLATFORM_HOUR = 300;
 export const INCLUDED_RECORDING_MONTHS = 1;
 export const INCLUDED_REPLAY_PERCENT = 20; // replay viewing up to 20% of live attendee-hours is included
 
@@ -54,6 +57,8 @@ export type QuoteInput = {
   recordingMonths?: number;
   /** Replay viewing as a share of live attendee-hours (20 = included). */
   replayPercent?: number;
+  /** Other platforms (YouTube, LinkedIn…) each session is also streamed to. */
+  streamPlatforms?: number;
 };
 
 /** Extra charges for longer storage and heavier replay viewing (per month, or once for one_time). */
@@ -65,7 +70,22 @@ export function addOns(input: QuoteInput) {
   const recording = recordedHours * RECORDING_FEE_PER_HOUR;
   const storage = Math.max(0, months - INCLUDED_RECORDING_MONTHS) * recordedHours * STORAGE_PRICE_PER_HOUR_MONTH;
   const replay = (attendeeHours * Math.max(0, replayPct - INCLUDED_REPLAY_PERCENT) * REPLAY_PRICE_PER_VIEWER_HOUR) / 100;
-  return { recording, storage, replay, total: recording + storage + replay, months, replayPct, recordedHours };
+  // Streaming needs broadcasting; the recording fee already covers that, otherwise it's charged here.
+  const platforms = input.streamPlatforms ?? 0;
+  const streamHours = platforms > 0 ? input.events * input.hours : 0;
+  const streaming = streamHours * (platforms * STREAM_PRICE_PER_PLATFORM_HOUR + (months > 0 ? 0 : RECORDING_FEE_PER_HOUR));
+  return {
+    recording,
+    storage,
+    replay,
+    streaming,
+    total: recording + storage + replay + streaming,
+    months,
+    replayPct,
+    recordedHours,
+    platforms,
+    streamHours,
+  };
 }
 
 export type Quote =
@@ -111,6 +131,7 @@ function cheapestPlanFor(input: QuoteInput): PlanKey | null {
       input.attendees <= p.maxAttendeesPerEvent &&
       input.hours <= p.hoursPerEvent &&
       months <= p.replayMonths &&
+      (input.streamPlatforms ?? 0) <= p.streamTargets &&
       (months === 0 || replayPct <= INCLUDED_REPLAY_PERCENT)
     );
   });
@@ -132,6 +153,9 @@ function includesList(input: QuoteInput, a: ReturnType<typeof addOns>) {
           ? "Replay viewing for every attendee"
           : `Replay viewing for about ${a.replayPct}% of attendees`,
     );
+  }
+  if (a.platforms > 0) {
+    list.push(`Also streamed live to ${a.platforms === 1 ? "1 other platform" : `${a.platforms} other platforms`} (YouTube, LinkedIn, Facebook)`);
   }
   return list;
 }
@@ -177,6 +201,8 @@ export function costPerAttendeeHour() {
     broadcastPerHour: 60 * (LIVEKIT_EGRESS_PER_MIN + MUX_INPUT_PER_MIN) * INR_PER_USD,
     storagePerHourMonth: 60 * MUX_STORAGE_PER_MIN_MONTH * INR_PER_USD,
     replayPerViewerHour: 60 * MUX_DELIVERY_PER_MIN * INR_PER_USD,
+    /** Per platform, per hour of broadcasting. */
+    simulcastPerHour: 60 * MUX_SIMULCAST_PER_MIN * INR_PER_USD,
   };
 }
 
@@ -194,10 +220,13 @@ export function breakdown(input: QuoteInput, monthlyPrice: number, typical = 0.3
   const broadcastHours = input.events * input.hours;
   const fee = monthlyPrice * PAYMENT_FEE;
   const storageCost = a.recordedHours * a.months * c.storagePerHourMonth;
+  const simulcastCost = a.streamHours * a.platforms * c.simulcastPerHour;
+  // Streaming needs broadcasting even when the audience is on the LiveKit stage.
+  const livekitBroadcastCost = a.platforms > 0 ? a.streamHours * c.broadcastPerHour : 0;
   const scenario = (usage: number) => {
-    const livekit = attendeeHours * usage * c.livekit;
+    const livekit = attendeeHours * usage * c.livekit + livekitBroadcastCost + simulcastCost;
     const replayCost = attendeeHours * usage * (a.replayPct / 100) * c.replayPerViewerHour;
-    const mux = attendeeHours * usage * c.mux + broadcastHours * c.broadcastPerHour + storageCost + replayCost;
+    const mux = attendeeHours * usage * c.mux + broadcastHours * c.broadcastPerHour + storageCost + replayCost + simulcastCost;
     const m = (cost: number) => (monthlyPrice > 0 ? (monthlyPrice - fee - cost) / monthlyPrice : 0);
     return { livekitCost: livekit, muxCost: mux, replayCost, livekitMargin: m(livekit), muxMargin: m(mux) };
   };
@@ -206,6 +235,7 @@ export function breakdown(input: QuoteInput, monthlyPrice: number, typical = 0.3
     perAttendeeHourPrice: attendeeHours ? monthlyPrice / attendeeHours : 0,
     paymentFee: fee,
     storageCost,
+    simulcastCost,
     addOns: a,
     full: scenario(1),
     typical: scenario(typical),

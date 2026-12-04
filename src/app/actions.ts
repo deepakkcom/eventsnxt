@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { and, count, eq, gt, isNotNull, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
-import { db, events, memberships, quoteRequests, registrations, rooms, sessionQuestions, sessions, users, workspaces } from "@/db";
+import { db, events, memberships, quoteRequests, registrations, rooms, sessionQuestions, sessions, streamTargets, users, workspaces } from "@/db";
 import { assertMember, createSession, destroySession, getUserId, requireUser, setActiveWorkspace } from "@/lib/auth";
 import { can, type Capability } from "@/lib/permissions";
 import { sendEmail } from "@/lib/email";
@@ -48,6 +48,7 @@ export async function signup(formData: FormData) {
         maxAttendeesPerEvent: PLANS.free.maxAttendeesPerEvent,
         replayMonths: PLANS.free.replayMonths,
         maxSeats: PLANS.free.teamSeats,
+        maxStreamTargets: PLANS.free.streamTargets,
       })
       .returning({ id: workspaces.id });
     await tx.insert(memberships).values({ userId: u.id, workspaceId: w.id, role: "owner" });
@@ -202,10 +203,13 @@ export async function enableBroadcast(eventId: string, sessionId: string) {
 /** Turns broadcast mode off again (only while not broadcasting). Recordings already made are kept. */
 export async function disableBroadcast(eventId: string, sessionId: string) {
   await loadOwnedEvent(eventId);
-  await db
+  const off = await db
     .update(sessions)
     .set({ muxLiveStreamId: null, muxStreamKey: null, muxPlaybackId: null })
-    .where(and(eq(sessions.id, sessionId), eq(sessions.eventId, eventId), isNull(sessions.egressId)));
+    .where(and(eq(sessions.id, sessionId), eq(sessions.eventId, eventId), isNull(sessions.egressId)))
+    .returning({ id: sessions.id });
+  // Platforms were attached to the old Mux stream; they'd need setting up again.
+  if (off.length) await db.delete(streamTargets).where(eq(streamTargets.sessionId, sessionId));
   revalidatePath(`/dashboard/events/${eventId}`);
 }
 
@@ -473,6 +477,7 @@ const adminPlanSchema = z.object({
   months: z.coerce.number().int().min(0).max(36),
   replayMonths: z.coerce.number().int().min(0).max(36).default(0),
   maxSeats: z.coerce.number().int().min(1).max(10000).default(1),
+  maxStreamTargets: z.coerce.number().int().min(0).max(6).default(0),
 });
 
 /** Admin-only: set a workspace's plan and limits by hand (e.g. invoiced enterprise customers). */
@@ -489,6 +494,7 @@ export async function adminSetPlan(formData: FormData) {
       maxAttendeesPerEvent: d.maxAttendeesPerEvent,
       replayMonths: d.replayMonths,
       maxSeats: d.maxSeats,
+      maxStreamTargets: d.maxStreamTargets,
       planRenewsAt: d.months > 0 ? new Date(Date.now() + d.months * 31 * 86400_000) : null,
     })
     .where(eq(workspaces.id, d.workspaceId));
@@ -510,6 +516,7 @@ const adminQuoteSchema = z.object({
   price: z.coerce.number().int().min(0),
   recordingMonths: z.coerce.number().int().min(0).max(36).default(0),
   replayPercent: z.coerce.number().int().min(0).max(100).default(20),
+  streamPlatforms: z.coerce.number().int().min(0).max(6).default(0),
   notes: z.string().trim().max(2000).default(""),
 });
 
@@ -530,6 +537,7 @@ export async function adminSaveQuote(formData: FormData) {
     hoursPerEvent: Math.round(d.hours * 10),
     recordingMonths: d.recordingMonths,
     replayPercent: d.replayPercent,
+    streamPlatforms: d.streamPlatforms,
     notes: d.notes,
     quotedInr: d.price,
     source: "admin",

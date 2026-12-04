@@ -32,6 +32,7 @@ const schema = z.object({
   hours: z.coerce.number().min(0.5).max(72),
   recordingMonths: z.coerce.number().int().refine((n) => [0, 1, 3, 6, 12].includes(n)).default(0),
   replayPercent: z.coerce.number().int().refine((n) => [20, 50, 100].includes(n)).default(20),
+  streamPlatforms: z.coerce.number().int().min(0).max(3).default(0),
   notes: z.string().trim().max(2000).default(""),
   website: z.string().max(0).optional(), // honeypot: real people leave it empty
 });
@@ -52,7 +53,7 @@ export async function requestQuote(_prev: QuoteState, formData: FormData): Promi
   const billing = d.billing as Billing;
   const events = billing === "one_time" ? Math.max(1, d.events) : d.events;
   const hours = Math.round(d.hours * 10) / 10;
-  const q = quote({ billing, events, attendees: d.attendees, hours, recordingMonths: d.recordingMonths, replayPercent: d.replayPercent });
+  const q = quote({ billing, events, attendees: d.attendees, hours, recordingMonths: d.recordingMonths, replayPercent: d.replayPercent, streamPlatforms: d.streamPlatforms });
 
   await db.insert(quoteRequests).values({
     name: d.name,
@@ -65,6 +66,7 @@ export async function requestQuote(_prev: QuoteState, formData: FormData): Promi
     hoursPerEvent: Math.round(hours * 10),
     recordingMonths: d.recordingMonths,
     replayPercent: d.replayPercent,
+    streamPlatforms: d.streamPlatforms,
     notes: d.notes,
     quotedInr: q.kind === "price" ? q.amount : null,
     source: "website",
@@ -72,7 +74,7 @@ export async function requestQuote(_prev: QuoteState, formData: FormData): Promi
 
   const usage = `${events} ${billing === "one_time" ? "event(s)" : "event(s) per month"} · ${d.attendees.toLocaleString("en-IN")} attendees · ${hours} h each${
     d.recordingMonths ? ` · recordings kept ${d.recordingMonths} month(s), replays for ~${d.replayPercent}% of attendees` : " · no recordings"
-  }`;
+  }${d.streamPlatforms ? ` · also streamed to ${d.streamPlatforms} platform(s)` : ""}`;
   const priceText = q.kind === "price" ? `${fmtInr(q.amount)} ${PERIOD_TEXT[q.period]} + GST` : "Manual quote needed";
 
   // Tell the platform team (ADMIN_EMAILS, or the sending mailbox if none set).

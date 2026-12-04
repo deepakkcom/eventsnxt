@@ -47,6 +47,8 @@ export const workspaces = pgTable("workspaces", {
   replayMonths: integer("replay_months").default(0).notNull(),
   /** Team members allowed, including the owner (pending invitations count too). */
   maxSeats: integer("max_seats").default(1).notNull(),
+  /** Other platforms (YouTube, LinkedIn…) a broadcast session can also stream to. */
+  maxStreamTargets: integer("max_stream_targets").default(0).notNull(),
   planRenewsAt: timestamp("plan_renews_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
@@ -145,6 +147,27 @@ export const sessions = pgTable(
     replayUntil: timestamp("replay_until", { withTimezone: true }),
   },
   (t) => [index("sessions_event_idx").on(t.eventId)],
+);
+
+export const streamPlatformEnum = pgEnum("stream_platform", ["youtube", "linkedin", "facebook", "custom"]);
+
+/** "Also stream to": a Mux simulcast target that copies a broadcast session to another platform. */
+export const streamTargets = pgTable(
+  "stream_targets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    platform: streamPlatformEnum("platform").notNull(),
+    label: text("label").default("").notNull(),
+    url: text("url").notNull(),
+    /** Secret: shown masked in the dashboard. */
+    streamKey: text("stream_key").notNull(),
+    muxTargetId: text("mux_target_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("stream_targets_session_idx").on(t.sessionId)],
 );
 
 /** A LiveKit room. Webinars/panels have one; breakouts have several. */
@@ -331,6 +354,8 @@ export const quoteRequests = pgTable("quote_requests", {
   hoursPerEvent: integer("hours_per_event_x10").notNull(), // hours × 10, e.g. 15 = 1.5 h
   recordingMonths: integer("recording_months").default(1).notNull(),
   replayPercent: integer("replay_percent").default(20).notNull(),
+  /** Other platforms each session is also streamed to (YouTube, LinkedIn…). */
+  streamPlatforms: integer("stream_platforms").default(0).notNull(),
   notes: text("notes").default("").notNull(),
   /** Price shown to the customer (INR, excl. GST); null when it needs a manual quote. */
   quotedInr: integer("quoted_inr"),

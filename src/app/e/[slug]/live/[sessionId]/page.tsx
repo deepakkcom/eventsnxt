@@ -9,6 +9,9 @@ import AttendeeQA from "@/components/AttendeeQA";
 import { ReactionsOverlay, ReactionsProvider } from "@/components/Reactions";
 import Notice from "@/components/Notice";
 import AutoRefresh from "@/components/AutoRefresh";
+import { eq } from "drizzle-orm";
+import { db, streamTargets } from "@/db";
+import { STREAM_PLATFORMS } from "@/lib/stream-platforms";
 
 type Props = {
   params: Promise<{ slug: string; sessionId: string }>;
@@ -65,6 +68,12 @@ export default async function LivePage({ params, searchParams }: Props) {
 
   const broadcastMode = Boolean(session.muxPlaybackId) && session.type !== "breakout";
   const broadcasting = Boolean(session.egressId);
+  const alsoTo =
+    access.role === "host" && session.muxLiveStreamId
+      ? (await db.select({ platform: streamTargets.platform, label: streamTargets.label }).from(streamTargets).where(eq(streamTargets.sessionId, session.id))).map(
+          (t) => t.label || STREAM_PLATFORMS[t.platform].label,
+        )
+      : [];
 
   // Broadcast mode: attendees watch the stream (no LiveKit connection, so no 1,000-viewer cap) and send questions.
   if (broadcastMode && role === "attendee" && creds.t) {
@@ -138,7 +147,7 @@ export default async function LivePage({ params, searchParams }: Props) {
         {broadcastMode && role === "host" && (
           <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900 px-4 py-2 text-xs text-slate-400">
             <span>Broadcast mode: attendees watch the stream; their questions reach you through the moderators.</span>
-            <BroadcastControls sessionId={session.id} broadcasting={broadcasting} />
+            <BroadcastControls sessionId={session.id} broadcasting={broadcasting} alsoTo={alsoTo} />
           </div>
         )}
         <div className={`flex min-h-0 flex-1 ${role === "attendee" ? "flex-col lg:flex-row" : ""}`}>
