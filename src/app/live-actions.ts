@@ -152,3 +152,20 @@ export async function setHand(sessionId: string, handId: string, action: "invite
   }
   return { ok: true };
 }
+
+/**
+ * The attendee leaves the stage (or declines the invitation): their hand is lowered and their
+ * speaker connection is closed, so their video disappears for everyone straight away.
+ */
+export async function leaveStage(sessionId: string, accessToken: string): Promise<LiveResult> {
+  const reg = await attendeeForSession(sessionId, accessToken);
+  if (!reg) return { ok: false, error: "Not allowed" };
+  const [h] = await db.select().from(handRaises).where(and(eq(handRaises.sessionId, sessionId), eq(handRaises.registrationId, reg.id))).limit(1);
+  if (!h) return { ok: true };
+  await db.update(handRaises).set({ status: "lowered", updatedAt: new Date() }).where(eq(handRaises.id, h.id));
+  if (h.status === "invited") {
+    const [stage] = await db.select().from(rooms).where(eq(rooms.sessionId, sessionId)).limit(1);
+    if (stage) await removeFromRoom(stage.id, `att-${reg.id}`);
+  }
+  return { ok: true };
+}

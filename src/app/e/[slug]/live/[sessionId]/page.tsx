@@ -7,16 +7,22 @@ import BroadcastControls from "@/components/BroadcastControls";
 import StageQAPanel from "@/components/StageQAPanel";
 import AttendeeQA from "@/components/AttendeeQA";
 import { ReactionsOverlay, ReactionsProvider } from "@/components/Reactions";
+import Notice from "@/components/Notice";
 import AutoRefresh from "@/components/AutoRefresh";
 
 type Props = {
   params: Promise<{ slug: string; sessionId: string }>;
-  searchParams: Promise<{ t?: string; speaker?: string; host?: string; guest?: string; room?: string }>;
+  searchParams: Promise<{ t?: string; speaker?: string; host?: string; guest?: string; room?: string; moved?: string; left?: string }>;
 };
 
 export default async function LivePage({ params, searchParams }: Props) {
   const { slug, sessionId } = await params;
-  const { room: roomParam, ...creds } = await searchParams;
+  const { room: roomParam, moved, left, ...creds } = await searchParams;
+  const notice = moved
+    ? "The host moved you back to the audience. Thanks for speaking!"
+    : left
+      ? "You've left the stage. You're back in the audience."
+      : null;
 
   const access = await resolveStageAccess(sessionId, creds);
   if (!access || access.event.slug !== slug) notFound();
@@ -38,9 +44,8 @@ export default async function LivePage({ params, searchParams }: Props) {
   const { session, event, role, rooms } = access;
   const qs = new URLSearchParams(Object.entries(creds).filter(([, v]) => v) as [string, string][]);
   const isGuest = Boolean(access.guest);
-  const lobbyHref = isGuest
-    ? `/e/${slug}/live/${session.id}?t=${creds.t}`
-    : creds.t
+  const audienceHref = `/e/${slug}/live/${session.id}?t=${creds.t}`;
+  const lobbyHref = creds.t
       ? `/e/${slug}/join?t=${creds.t}`
       : `/dashboard/events/${event.id}`;
   const onStageHref = creds.t ? `/e/${slug}/live/${session.id}?t=${creds.t}&guest=1` : undefined;
@@ -52,8 +57,8 @@ export default async function LivePage({ params, searchParams }: Props) {
         <span className="ml-2 capitalize text-slate-500">{session.type}</span>
       </div>
       <div className="flex items-center gap-3">
-        <span className="rounded bg-slate-800 px-2 py-0.5 text-xs capitalize">{isGuest ? "On stage" : role}</span>
-        <Link href={lobbyHref} className="hover:text-white">{isGuest ? "Leave the stage" : "Leave"}</Link>
+        <span className={`rounded px-2 py-0.5 text-xs capitalize ${isGuest ? "bg-green-700 text-white" : "bg-slate-800"}`}>{isGuest ? "Guest speaker" : role}</span>
+        {!isGuest && <Link href={lobbyHref} className="hover:text-white">Leave</Link>}
       </div>
     </header>
   );
@@ -67,6 +72,7 @@ export default async function LivePage({ params, searchParams }: Props) {
       <ReactionsProvider>
         <div className="min-h-screen bg-slate-950">
           {header}
+          {notice && <Notice text={notice} />}
           <AutoRefresh seconds={20} />
           <BroadcastViewer
             sessionId={session.id}
@@ -128,14 +134,15 @@ export default async function LivePage({ params, searchParams }: Props) {
     <ReactionsProvider>
       <div className="flex h-screen flex-col bg-slate-950">
         {header}
+        {notice && <Notice text={notice} />}
         {broadcastMode && role === "host" && (
           <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900 px-4 py-2 text-xs text-slate-400">
             <span>Broadcast mode: attendees watch the stream; their questions reach you through the moderators.</span>
             <BroadcastControls sessionId={session.id} broadcasting={broadcasting} />
           </div>
         )}
-        <div className="flex min-h-0 flex-1">
-          <div className="relative min-w-0 flex-1">
+        <div className={`flex min-h-0 flex-1 ${role === "attendee" ? "flex-col lg:flex-row" : ""}`}>
+          <div className="relative min-h-0 min-w-0 flex-1">
             {stage ? (
               <LiveStage
                 sessionId={session.id}
@@ -143,6 +150,7 @@ export default async function LivePage({ params, searchParams }: Props) {
                 creds={creds}
                 askName={role !== "attendee" && !isGuest}
                 layout="stage"
+                guest={isGuest ? { audienceHref } : undefined}
               />
             ) : (
               <p className="p-8 text-slate-400">This session has no stage room.</p>
@@ -156,7 +164,7 @@ export default async function LivePage({ params, searchParams }: Props) {
               moderationUrl={role === "host" ? `/dashboard/events/${event.id}/qa?session=${session.id}` : undefined}
             />
           ) : creds.t ? (
-            <div className="hidden w-80 shrink-0 p-2 lg:block">
+            <div className="h-[45vh] w-full shrink-0 p-2 lg:h-auto lg:w-80">
               <AttendeeQA sessionId={session.id} accessToken={creds.t} onStageHref={onStageHref} />
             </div>
           ) : null}

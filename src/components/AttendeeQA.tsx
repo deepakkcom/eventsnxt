@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { askQuestion, voteQuestion } from "@/app/qa-actions";
-import { answerPoll, raiseHand, react } from "@/app/live-actions";
+import { answerPoll, leaveStage, raiseHand, react } from "@/app/live-actions";
 import { PollAnswerCard, type PollData } from "./PollViews";
 import { REACTION_EMOJIS, useReactions } from "./Reactions";
 
@@ -118,11 +118,25 @@ export default function AttendeeQA({
   return (
     <div className="flex h-full flex-col rounded-xl border border-slate-800 bg-slate-900 text-slate-200">
       {data?.hand === "invited" && onStageHref && (
-        <div className="border-b border-green-700 bg-green-600/20 p-3 text-sm">
-          <p className="font-semibold text-green-300">The host has invited you on stage</p>
-          <a href={onStageHref} className="mt-2 inline-block rounded-lg bg-green-600 px-3 py-1.5 font-medium text-white hover:bg-green-500">
-            Join the stage with camera and mic
-          </a>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="invite-title">
+          <div className="w-full max-w-sm rounded-2xl bg-slate-900 p-6 text-center text-slate-200 shadow-2xl ring-1 ring-slate-700">
+            <div className="text-4xl">🎤</div>
+            <h2 id="invite-title" className="mt-2 text-xl font-semibold text-white">You&apos;re invited to speak</h2>
+            <p className="mt-2 text-sm text-slate-400">
+              The host would like you to join the stage. You&apos;ll check your camera and microphone first, and you can mute
+              them at any time.
+            </p>
+            <a href={onStageHref} className="mt-5 block rounded-lg bg-green-600 py-2.5 font-semibold text-white hover:bg-green-500">
+              Join the stage
+            </a>
+            <button
+              onClick={() => start(async () => { await leaveStage(sessionId, accessToken); await load(); })}
+              disabled={pending}
+              className="mt-2 w-full rounded-lg py-2 text-sm text-slate-400 hover:bg-slate-800 hover:text-white"
+            >
+              Not now
+            </button>
+          </div>
         </div>
       )}
       {data?.poll && (
