@@ -4,7 +4,8 @@ import { resolveStageAccess } from "@/lib/access";
 import LiveStage from "@/components/LiveStage";
 import BroadcastViewer from "@/components/BroadcastViewer";
 import BroadcastControls from "@/components/BroadcastControls";
-import QuestionsPanel from "@/components/QuestionsPanel";
+import StageQAPanel from "@/components/StageQAPanel";
+import AttendeeQA from "@/components/AttendeeQA";
 import AutoRefresh from "@/components/AutoRefresh";
 
 type Props = {
@@ -117,7 +118,7 @@ export default async function LivePage({ params, searchParams }: Props) {
       {header}
       {broadcastMode && role === "host" && (
         <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900 px-4 py-2 text-xs text-slate-400">
-          <span>Broadcast mode: attendees watch the stream and send questions.</span>
+          <span>Broadcast mode: attendees watch the stream; their questions reach you through the moderators.</span>
           <BroadcastControls sessionId={session.id} broadcasting={broadcasting} />
         </div>
       )}
@@ -129,9 +130,17 @@ export default async function LivePage({ params, searchParams }: Props) {
             <p className="p-8 text-slate-400">This session has no stage room.</p>
           )}
         </div>
-        {broadcastMode && role !== "attendee" && (
-          <QuestionsPanel sessionId={session.id} creds={{ host: creds.host, speaker: creds.speaker }} />
-        )}
+        {role !== "attendee" ? (
+          <StageQAPanel
+            sessionId={session.id}
+            creds={{ host: creds.host, speaker: creds.speaker }}
+            moderationUrl={role === "host" ? `/dashboard/events/${event.id}/qa?session=${session.id}` : undefined}
+          />
+        ) : creds.t ? (
+          <div className="hidden w-80 shrink-0 p-2 lg:block">
+            <AttendeeQA sessionId={session.id} accessToken={creds.t} />
+          </div>
+        ) : null}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/auth";
+import { requireCan } from "@/lib/auth";
 import { updateWorkspaceSettings } from "@/app/actions";
 
 export default async function Settings({
@@ -7,8 +7,8 @@ export default async function Settings({
   searchParams: Promise<{ error?: string; saved?: string }>;
 }) {
   const { error, saved } = await searchParams;
-  const { workspace, role } = await requireUser();
-  const isOwner = role === "owner";
+  const { workspace } = await requireCan("settings");
+  const isOwner = true;
 
   return (
     <div className="max-w-2xl">

@@ -29,6 +29,20 @@
       "when": 1796327407042,
       "tag": "0003_broadcast_replays_questions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796365373902,
+      "tag": "0004_team_and_qa",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796365374450,
+      "tag": "0005_drop_question_answered",
+      "breakpoints": true
     }
   ]
 }

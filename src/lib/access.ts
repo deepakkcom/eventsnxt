@@ -29,7 +29,7 @@ export async function resolveStageAccess(sessionId: string, creds: StageCredenti
     const userId = await getUserId();
     if (userId) {
       try {
-        await assertMember(userId, row.event.workspaceId);
+        await assertMember(userId, row.event.workspaceId, "run_stage");
         role = "host";
         identity = `host-${userId}`;
         name = "Host";

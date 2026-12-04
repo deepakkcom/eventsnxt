@@ -16,7 +16,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const [event] = await db.select().from(events).where(eq(events.id, id)).limit(1);
   if (!event) return new Response("Not found", { status: 404 });
   try {
-    await assertMember(userId, event.workspaceId);
+    await assertMember(userId, event.workspaceId, "view");
   } catch {
     return new Response("Forbidden", { status: 403 });
   }

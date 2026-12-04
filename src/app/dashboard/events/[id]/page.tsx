@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { asc, desc, eq, inArray } from "drizzle-orm";
 import { db, events, registrations, rooms, sessions } from "@/db";
 import { assertMember, requireUser } from "@/lib/auth";
+import { can } from "@/lib/permissions";
 import { createSpeakerKey } from "@/lib/livekit";
 import { MUX_RTMP_URL } from "@/lib/mux";
 import { appUrl, fmtDateTime, toLocalInput } from "@/lib/util";
@@ -47,7 +48,15 @@ export default async function EventAdmin({
 
   const [event] = await db.select().from(events).where(eq(events.id, id)).limit(1);
   if (!event) notFound();
-  await assertMember(user.id, event.workspaceId);
+  let role: string;
+  try {
+    role = await assertMember(user.id, event.workspaceId, "view");
+  } catch {
+    notFound();
+  }
+  const canManage = can(role, "manage_events");
+  const canStage = can(role, "run_stage");
+  const canModerate = can(role, "moderate") || can(role, "helpdesk");
 
   const sessionRows = await db.select().from(sessions).where(eq(sessions.eventId, id)).orderBy(asc(sessions.startsAt));
   const roomRows = sessionRows.length
@@ -85,7 +94,7 @@ export default async function EventAdmin({
         </div>
         <div className="flex items-center gap-2">
           <span className="badge">{event.status}</span>
-          {NEXT_STEPS[event.status].map(([s, label]) => (
+          {canManage && NEXT_STEPS[event.status].map(([s, label]) => (
             <form key={s} action={setEventStatus.bind(null, event.id, s)}>
               <button className={s === "live" ? "btn-primary" : "btn-secondary"}>{label}</button>
             </form>
@@ -124,20 +133,29 @@ export default async function EventAdmin({
                     </p>
                     {s.speakers && <p className="text-sm text-slate-600">Speakers: {s.speakers}</p>}
                   </div>
-                  <form action={deleteSession.bind(null, event.id, s.id)}>
-                    <button className="text-xs text-red-600">Delete</button>
-                  </form>
+                  {canManage && (
+                    <form action={deleteSession.bind(null, event.id, s.id)}>
+                      <button className="text-xs text-red-600">Delete</button>
+                    </form>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                  <Link href={`/e/${event.slug}/live/${s.id}?host=1`} className="btn-primary" target="_blank">
-                    Join as host
-                  </Link>
-                  <details className="text-sm">
+                  {canStage && (
+                    <Link href={`/e/${event.slug}/live/${s.id}?host=1`} className="btn-primary" target="_blank">
+                      Join as host
+                    </Link>
+                  )}
+                  {canModerate && s.type !== "breakout" && (
+                    <Link href={`/dashboard/events/${event.id}/qa?session=${s.id}`} className="btn-secondary" target="_blank">
+                      Moderate Q&amp;A
+                    </Link>
+                  )}
+                  {canStage && <details className="text-sm">
                     <summary className="btn-secondary cursor-pointer">Speaker invite link</summary>
                     <input readOnly value={speakerUrl} className="input mt-2 font-mono text-xs" />
                     <p className="mt-1 text-xs text-slate-500">Speakers can talk on stage. Valid for 30 days.</p>
-                  </details>
+                  </details>}
                 </div>
 
                 {s.type === "breakout" && (
@@ -146,14 +164,14 @@ export default async function EventAdmin({
                     <div className="mt-1 flex flex-wrap gap-2">
                       {sRooms.map((r) => <span key={r.id} className="badge">{r.name}</span>)}
                     </div>
-                    <form action={addBreakoutRoom.bind(null, event.id, s.id)} className="mt-2 flex gap-2">
+                    {canManage && <form action={addBreakoutRoom.bind(null, event.id, s.id)} className="mt-2 flex gap-2">
                       <input name="name" placeholder="Room name, e.g. Climate data" className="input max-w-xs" />
                       <button className="btn-secondary">Add room</button>
-                    </form>
+                    </form>}
                   </div>
                 )}
 
-                {s.type !== "breakout" && (
+                {canManage && s.type !== "breakout" && (
                   <div className="rounded-lg bg-slate-50 p-3 text-sm">
                     {s.muxLiveStreamId ? (
                       <div className="space-y-2">
@@ -213,7 +231,7 @@ export default async function EventAdmin({
           })}
         </div>
 
-        <div>
+        {canManage && <div>
           <h2 className="text-lg font-semibold">Add session</h2>
           <form action={addSession.bind(null, event.id)} className="card mt-3 space-y-3">
             <div><label className="label">Title</label><input name="title" className="input" required /></div>
@@ -225,7 +243,7 @@ export default async function EventAdmin({
             <button className="btn-primary w-full">Add session</button>
             <p className="text-xs text-slate-500">Times in {event.timezone}.</p>
           </form>
-        </div>
+        </div>}
       </section>
 
       {/* Audience */}
@@ -260,7 +278,7 @@ export default async function EventAdmin({
                   <td className="p-3"><span className="badge">{r.status}</span></td>
                   <td className="p-3">{r.attendedAt ? "Yes" : "—"}</td>
                   <td className="p-3">
-                    {r.status === "pending" && (
+                    {canManage && r.status === "pending" && (
                       <div className="flex gap-2">
                         <form action={setRegistrationStatus.bind(null, event.id, r.id, "approved")}><button className="text-indigo-600">Approve</button></form>
                         <form action={setRegistrationStatus.bind(null, event.id, r.id, "rejected")}><button className="text-red-600">Reject</button></form>

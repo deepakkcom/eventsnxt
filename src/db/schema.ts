@@ -8,11 +8,12 @@ import {
   boolean,
   uniqueIndex,
   index,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 
 /* ---------- Enums ---------- */
 
-export const roleEnum = pgEnum("member_role", ["owner", "organizer", "moderator"]);
+export const roleEnum = pgEnum("member_role", ["owner", "organizer", "moderator", "producer", "helpdesk", "analyst"]);
 
 export const planEnum = pgEnum("plan_tier", ["free", "starter", "pro", "enterprise", "one_time", "growth"]);
 
@@ -43,6 +44,8 @@ export const workspaces = pgTable("workspaces", {
   maxAttendeesPerEvent: integer("max_attendees_per_event").default(50).notNull(),
   /** How long published replays stay available (months). */
   replayMonths: integer("replay_months").default(0).notNull(),
+  /** Team members allowed, including the owner (pending invitations count too). */
+  maxSeats: integer("max_seats").default(1).notNull(),
   planRenewsAt: timestamp("plan_renews_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
@@ -66,8 +69,28 @@ export const memberships = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     role: roleEnum("role").default("organizer").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [uniqueIndex("membership_unique").on(t.workspaceId, t.userId)],
+);
+
+/** Pending team invitations, accepted through an emailed link. */
+export const invitations = pgTable(
+  "invitations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: roleEnum("role").notNull(),
+    token: text("token").notNull().unique(),
+    invitedBy: text("invited_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  },
+  (t) => [index("invitations_workspace_idx").on(t.workspaceId)],
 );
 
 /* ---------- Events ---------- */
@@ -139,7 +162,14 @@ export const rooms = pgTable(
 
 /* ---------- Audience ---------- */
 
-/** Questions sent by broadcast viewers, shown to hosts beside the stage. */
+export const questionStatusEnum = pgEnum("question_status", ["pending", "approved", "answered", "hidden"]);
+export const questionKindEnum = pgEnum("question_kind", ["question", "help"]);
+
+/**
+ * Audience questions (kind "question") and help-desk requests (kind "help").
+ * Questions flow: pending → approved (visible, votable) → answered (live or in text), or hidden.
+ * Help requests are private between the attendee and the help desk.
+ */
 export const sessionQuestions = pgTable(
   "session_questions",
   {
@@ -150,10 +180,32 @@ export const sessionQuestions = pgTable(
     registrationId: uuid("registration_id"),
     name: text("name").notNull(),
     body: text("body").notNull(),
-    answered: boolean("answered").default(false).notNull(),
+    kind: questionKindEnum("kind").default("question").notNull(),
+    status: questionStatusEnum("status").default("pending").notNull(),
+    anonymous: boolean("anonymous").default(false).notNull(),
+    votes: integer("votes").default(0).notNull(),
+    answerText: text("answer_text"),
+    answeredBy: text("answered_by"),
+    /** Set when a moderator pushes the question to the speakers' "Next question" card. */
+    onStageAt: timestamp("on_stage_at", { withTimezone: true }),
+    mergedIntoId: uuid("merged_into_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("questions_session_idx").on(t.sessionId), index("questions_registration_idx").on(t.registrationId)],
+);
+
+/** One upvote per attendee per question. */
+export const questionVotes = pgTable(
+  "question_votes",
+  {
+    questionId: uuid("question_id")
+      .notNull()
+      .references(() => sessionQuestions.id, { onDelete: "cascade" }),
+    registrationId: uuid("registration_id").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => [index("questions_session_idx").on(t.sessionId)],
+  (t) => [primaryKey({ columns: [t.questionId, t.registrationId] })],
 );
 
 export const registrations = pgTable(

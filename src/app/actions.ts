@@ -6,7 +6,8 @@ import bcrypt from "bcryptjs";
 import { and, count, eq, gt, isNotNull, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
 import { db, events, memberships, quoteRequests, registrations, rooms, sessionQuestions, sessions, users, workspaces } from "@/db";
-import { assertMember, createSession, destroySession, getUserId, requireUser } from "@/lib/auth";
+import { assertMember, createSession, destroySession, getUserId, requireUser, setActiveWorkspace } from "@/lib/auth";
+import { can, type Capability } from "@/lib/permissions";
 import { sendEmail } from "@/lib/email";
 import { appUrl, fmtDateTime, parseLocal, shortId, slugify, TIMEZONES, token } from "@/lib/util";
 import { createMuxLiveStream, deleteRecording, latestRecording, muxIngestUrl } from "@/lib/mux";
@@ -46,6 +47,7 @@ export async function signup(formData: FormData) {
         maxEvents: PLANS.free.maxEvents,
         maxAttendeesPerEvent: PLANS.free.maxAttendeesPerEvent,
         replayMonths: PLANS.free.replayMonths,
+        maxSeats: PLANS.free.teamSeats,
       })
       .returning({ id: workspaces.id });
     await tx.insert(memberships).values({ userId: u.id, workspaceId: w.id, role: "owner" });
@@ -60,9 +62,13 @@ export async function login(formData: FormData) {
   const email = String(formData.get("email") ?? "").toLowerCase().trim();
   const password = String(formData.get("password") ?? "");
   const [u] = await db.select().from(users).where(eq(users.email, email)).limit(1);
-  if (!u || !(await bcrypt.compare(password, u.passwordHash))) redirect("/login?error=Wrong+email+or+password");
+  const next = String(formData.get("next") ?? "");
+  const safeNext = next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+  if (!u || !(await bcrypt.compare(password, u.passwordHash))) {
+    redirect(`/login?error=Wrong+email+or+password${safeNext !== "/dashboard" ? `&next=${encodeURIComponent(safeNext)}` : ""}`);
+  }
   await createSession(u.id);
-  redirect("/dashboard");
+  redirect(safeNext);
 }
 
 export async function logout() {
@@ -83,7 +89,8 @@ const eventSchema = z.object({
 });
 
 export async function createEvent(formData: FormData) {
-  const { workspace, user } = await requireUser();
+  const { workspace, user, role } = await requireUser();
+  if (!can(role, "manage_events")) redirect("/dashboard?error=Your+role+can't+create+events");
   const parsed = eventSchema.safeParse(Object.fromEntries(formData));
   const startsAt = parsed.success ? parseLocal(parsed.data.startsAt, parsed.data.timezone) : null;
   const endsAt = parsed.success ? parseLocal(parsed.data.endsAt, parsed.data.timezone) : null;
@@ -112,12 +119,12 @@ export async function createEvent(formData: FormData) {
   redirect(`/dashboard/events/${e.id}`);
 }
 
-async function loadOwnedEvent(eventId: string) {
+async function loadOwnedEvent(eventId: string, cap: Capability = "manage_events") {
   const userId = await getUserId();
   if (!userId) redirect("/login");
   const [e] = await db.select().from(events).where(eq(events.id, eventId)).limit(1);
   if (!e) throw new Error("Event not found");
-  await assertMember(userId, e.workspaceId);
+  await assertMember(userId, e.workspaceId, cap);
   return e;
 }
 
@@ -202,7 +209,7 @@ export async function disableBroadcast(eventId: string, sessionId: string) {
   revalidatePath(`/dashboard/events/${eventId}`);
 }
 
-async function loadOwnedSession(sessionId: string) {
+async function loadOwnedSession(sessionId: string, cap: Capability = "run_stage") {
   const userId = await getUserId();
   if (!userId) throw new Error("Not signed in");
   const [row] = await db
@@ -212,7 +219,7 @@ async function loadOwnedSession(sessionId: string) {
     .where(eq(sessions.id, sessionId))
     .limit(1);
   if (!row) throw new Error("Session not found");
-  await assertMember(userId, row.event.workspaceId);
+  await assertMember(userId, row.event.workspaceId, cap);
   return row;
 }
 
@@ -290,44 +297,6 @@ export async function adminDeleteExpiredRecordings() {
   }
   revalidatePath("/admin");
   redirect(`/admin?cleaned=${expired.length}`);
-}
-
-/* ---------------- Viewer questions ---------------- */
-
-const questionSchema = z.object({ body: z.string().trim().min(2).max(500) });
-
-export type AskResult = { ok: true } | { ok: false; error: string };
-
-/** Broadcast viewers send questions to the speakers (they aren't in the LiveKit room). */
-export async function askQuestion(sessionId: string, accessToken: string, formData: FormData): Promise<AskResult> {
-  const parsed = questionSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { ok: false, error: "Type a question (2–500 characters)." };
-  const [row] = await db
-    .select({ session: sessions, event: events })
-    .from(sessions)
-    .innerJoin(events, eq(events.id, sessions.eventId))
-    .where(eq(sessions.id, sessionId))
-    .limit(1);
-  if (!row || row.event.status !== "live") return { ok: false, error: "Questions are closed." };
-  const [reg] = await db.select().from(registrations).where(eq(registrations.accessToken, accessToken)).limit(1);
-  if (!reg || reg.eventId !== row.event.id || reg.status !== "approved") return { ok: false, error: "Your join link isn't valid." };
-  // Light rate limit: 3 questions a minute per attendee.
-  const [{ n }] = await db
-    .select({ n: count() })
-    .from(sessionQuestions)
-    .where(and(eq(sessionQuestions.registrationId, reg.id), gt(sessionQuestions.createdAt, new Date(Date.now() - 60_000))));
-  if (n >= 3) return { ok: false, error: "Please wait a moment before asking again." };
-  await db.insert(sessionQuestions).values({ sessionId, registrationId: reg.id, name: reg.name, body: parsed.data.body });
-  return { ok: true };
-}
-
-/** Host: mark a viewer question answered (or not). */
-export async function setQuestionAnswered(sessionId: string, questionId: string, answered: boolean) {
-  await loadOwnedSession(sessionId);
-  await db
-    .update(sessionQuestions)
-    .set({ answered })
-    .where(and(eq(sessionQuestions.id, questionId), eq(sessionQuestions.sessionId, sessionId)));
 }
 
 export async function setRegistrationStatus(eventId: string, registrationId: string, status: "approved" | "rejected") {
@@ -502,7 +471,8 @@ const adminPlanSchema = z.object({
   maxEvents: z.coerce.number().int().min(0).max(100000),
   maxAttendeesPerEvent: z.coerce.number().int().min(0).max(1000000),
   months: z.coerce.number().int().min(0).max(36),
-  replayMonths: z.coerce.number().int().min(1).max(36).default(1),
+  replayMonths: z.coerce.number().int().min(0).max(36).default(0),
+  maxSeats: z.coerce.number().int().min(1).max(10000).default(1),
 });
 
 /** Admin-only: set a workspace's plan and limits by hand (e.g. invoiced enterprise customers). */
@@ -518,6 +488,7 @@ export async function adminSetPlan(formData: FormData) {
       maxEvents: d.maxEvents,
       maxAttendeesPerEvent: d.maxAttendeesPerEvent,
       replayMonths: d.replayMonths,
+      maxSeats: d.maxSeats,
       planRenewsAt: d.months > 0 ? new Date(Date.now() + d.months * 31 * 86400_000) : null,
     })
     .where(eq(workspaces.id, d.workspaceId));
@@ -572,4 +543,14 @@ export async function adminSetQuoteStatus(quoteId: string, status: "new" | "cont
   await requireAdmin();
   await db.update(quoteRequests).set({ status }).where(eq(quoteRequests.id, quoteId));
   revalidatePath("/admin/quotes");
+}
+
+/* ---------------- Workspace switcher ---------------- */
+
+export async function switchWorkspace(workspaceId: string) {
+  const userId = await getUserId();
+  if (!userId) redirect("/login");
+  await assertMember(userId, workspaceId);
+  await setActiveWorkspace(workspaceId);
+  redirect("/dashboard");
 }

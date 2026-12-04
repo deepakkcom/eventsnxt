@@ -111,6 +111,36 @@ drizzle/                        SQL migrations
 render.yaml                     Render Blueprint
 ```
 
+## Team and roles
+
+Each workspace has team seats by plan (Free 1, Starter 2, Growth 5, Pro 10, event pass 3, Enterprise custom;
+pending invitations count). **Team** in the dashboard invites people by email; the link creates an account or adds
+the workspace to an existing one (people in several teams get a workspace switcher).
+
+| Role | Can do |
+|---|---|
+| Owner | Everything, incl. billing, settings and team roles |
+| Organizer | Create and run events, registrations, emails, replays; invite the team |
+| Producer | Join as host, start/stop broadcast, send questions to speakers |
+| Moderator | Q&A moderation and help desk |
+| Help desk | Reply to attendees' help requests |
+| Analyst | View-only: events, registrations, exports |
+
+Roles are defined in `src/lib/permissions.ts` and enforced in every page and action.
+
+## Q&A and help desk
+
+- Attendees (on the stage or in broadcast mode) ask questions, optionally anonymously, and **upvote** others'.
+  A separate **Help** tab sends private requests to the help desk.
+- Growth and above: questions wait for a moderator. Starter and Free: questions appear at once (moderators can
+  still hide them).
+- **Moderation console** (event page → *Moderate Q&A*): approve, hide, answer in text, merge duplicates (votes
+  combine), and **send to speakers**. Help requests get private replies.
+- Speakers see only a **Next question** card with an *Answered* button. Hosts also see the top questions.
+- After the event, *Export questions (CSV)* lists everything for written follow-up.
+- The public question list is cached for 3 seconds and attendees refresh every 7–10 seconds, so large audiences
+  don't overload the database.
+
 ## Broadcast mode
 
 Use it for audiences above ~300 (cheaper per viewer) and always above 1,000 (LiveKit Ship's connection limit), or

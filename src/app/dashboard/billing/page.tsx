@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { requireUser } from "@/lib/auth";
+import { requireCan } from "@/lib/auth";
 import { BUYABLE_PLANS, PLANS } from "@/lib/plans";
 import CheckoutButton from "@/components/CheckoutButton";
 import PlanCard from "@/components/PlanCard";
 
 export default async function Billing() {
-  const { workspace } = await requireUser();
+  const { workspace } = await requireCan("billing");
   return (
     <div>
       <h1 className="text-2xl font-bold">Billing</h1>
