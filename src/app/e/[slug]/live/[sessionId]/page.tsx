@@ -148,8 +148,8 @@ export default async function LivePage({ params, searchParams }: Props) {
         {header}
         {notice && <Notice text={notice} />}
         {broadcastMode && role === "host" && (
-          <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900 px-4 py-2 text-xs text-slate-400">
-            <span>Broadcast mode: attendees watch the stream; their questions reach you through the moderators.</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900 px-4 py-2 text-xs text-slate-400">
+            <span className="hidden md:inline">Broadcast mode: attendees watch the stream; their questions reach you through the moderators.</span>
             <BroadcastControls
               sessionId={session.id}
               broadcasting={broadcasting}
@@ -160,7 +160,8 @@ export default async function LivePage({ params, searchParams }: Props) {
             />
           </div>
         )}
-        <div className={`flex min-h-0 flex-1 ${role === "attendee" ? "flex-col lg:flex-row" : ""}`}>
+        {/* Phones: stage on top, questions panel below. Larger screens: side by side. */}
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
           <div className="relative min-h-0 min-w-0 flex-1">
             {stage ? (
               <LiveStage

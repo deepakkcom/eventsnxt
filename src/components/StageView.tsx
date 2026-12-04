@@ -13,7 +13,12 @@ import {
   useRoomInfo,
 } from "@livekit/components-react";
 import { isPresenter, roleFromMetadata } from "@/lib/stage";
-import { layoutFromRoomMetadata, STAGE_LAYOUTS, type LayoutState, type StageLayout } from "@/lib/stage-layout";
+import {
+  layoutFromRoomMetadata,
+  STAGE_LAYOUTS,
+  type LayoutState,
+  type StageLayout,
+} from "@/lib/stage-layout";
 import { setStageLayout } from "@/app/live-actions";
 import StageTiles from "./StageTiles";
 
@@ -42,37 +47,59 @@ export default function StageView({
   const { metadata } = useRoomInfo();
   const directed = layoutFromRoomMetadata(metadata) ?? initialLayout;
   const { localParticipant } = useLocalParticipant();
-  const isHost = canDirect || roleFromMetadata(localParticipant.metadata) === "host";
+  const isHost =
+    canDirect || roleFromMetadata(localParticipant.metadata) === "host";
 
   // Viewers can override the host's choice for their own screen only.
   const [own, setOwn] = useState<StageLayout | "follow">("follow");
-  const view: LayoutState = isHost || own === "follow" ? directed : { layout: own, spotlight: null };
+  const view: LayoutState =
+    isHost || own === "follow" ? directed : { layout: own, spotlight: null };
 
   return (
-    <LayoutContextProvider value={layoutContext} onWidgetChange={(w) => setShowChat(w.showChat)}>
+    <LayoutContextProvider
+      value={layoutContext}
+      onWidgetChange={(w) => setShowChat(w.showChat)}
+    >
       <div className="lk-video-conference" style={{ height: "100%" }}>
-        <div className="lk-video-conference-inner" style={{ position: "relative" }}>
-          <div className="pointer-events-none absolute left-3 top-3 z-10 rounded-full bg-black/60 px-3 py-1 text-xs text-white">
-            {audience} watching
-          </div>
-          <div className="absolute right-3 top-3 z-10">
-            {isHost ? (
-              <HostLayoutBar sessionId={sessionId} current={directed} presenters={presenters.map((p) => ({ id: p.identity, name: p.name || p.identity }))} />
-            ) : (
-              <label className="flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1 text-xs text-white">
-                View
-                <select
-                  aria-label="Choose your view"
-                  value={own}
-                  onChange={(e) => setOwn(e.target.value as StageLayout | "follow")}
-                  className="rounded bg-transparent text-xs text-white outline-none [&>option]:text-slate-900"
-                >
-                  <option value="follow">Host&apos;s choice ({STAGE_LAYOUTS[directed.layout].label})</option>
-                  <option value="speaker">Speaker focus</option>
-                  <option value="grid">Grid</option>
-                </select>
-              </label>
-            )}
+        <div
+          className="lk-video-conference-inner"
+          style={{ position: "relative" }}
+        >
+          <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex items-start justify-between gap-2 sm:inset-x-3 sm:top-3">
+            <div className="shrink-0 rounded-full bg-black/60 px-3 py-1 text-xs text-white">
+              {audience} watching
+            </div>
+            <div className="pointer-events-auto min-w-0">
+              {isHost ? (
+                <HostLayoutBar
+                  sessionId={sessionId}
+                  current={directed}
+                  presenters={presenters.map((p) => ({
+                    id: p.identity,
+                    name: p.name || p.identity,
+                  }))}
+                />
+              ) : (
+                <label className="flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1 text-xs text-white">
+                  View
+                  <select
+                    aria-label="Choose your view"
+                    value={own}
+                    onChange={(e) =>
+                      setOwn(e.target.value as StageLayout | "follow")
+                    }
+                    className="max-w-[10rem] truncate rounded bg-transparent text-xs text-white outline-none sm:max-w-none [&>option]:text-slate-900"
+                  >
+                    <option value="follow">
+                      Host&apos;s choice ({STAGE_LAYOUTS[directed.layout].label}
+                      )
+                    </option>
+                    <option value="speaker">Speaker focus</option>
+                    <option value="grid">Grid</option>
+                  </select>
+                </label>
+              )}
+            </div>
           </div>
 
           <StageTiles layout={view.layout} spotlight={view.spotlight} />
@@ -111,17 +138,33 @@ function HostLayoutBar({
   }
 
   const btn = (on: boolean) =>
-    `rounded-full px-2.5 py-1 text-xs font-medium ${on ? "bg-white text-slate-900" : "text-white hover:bg-white/15"}`;
+    `whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-medium sm:px-2.5 sm:text-xs ${on ? "bg-white text-slate-900" : "text-white hover:bg-white/15"}`;
   const spotName = presenters.find((p) => p.id === current.spotlight)?.name;
 
   return (
     <div className="relative flex flex-col items-end gap-1">
-      <div className="flex items-center gap-0.5 rounded-full bg-black/70 p-0.5" title="Layout for everyone, including the broadcast">
-        <span className="px-2 text-[11px] text-slate-300">Layout for all</span>
-        <button disabled={pending} onClick={() => choose("speaker")} className={btn(current.layout === "speaker")} title={STAGE_LAYOUTS.speaker.help}>
-          Speaker focus
+      <div
+        className="flex items-center gap-0.5 rounded-full bg-black/70 p-0.5"
+        title="Layout for everyone, including the broadcast"
+      >
+        <span className="hidden px-2 text-[11px] text-slate-300 sm:inline">
+          Layout for all
+        </span>
+        <button
+          disabled={pending}
+          onClick={() => choose("speaker")}
+          className={btn(current.layout === "speaker")}
+          title={STAGE_LAYOUTS.speaker.help}
+        >
+          <span className="sm:hidden">Speaker</span>
+          <span className="hidden sm:inline">Speaker focus</span>
         </button>
-        <button disabled={pending} onClick={() => choose("grid")} className={btn(current.layout === "grid")} title={STAGE_LAYOUTS.grid.help}>
+        <button
+          disabled={pending}
+          onClick={() => choose("grid")}
+          className={btn(current.layout === "grid")}
+          title={STAGE_LAYOUTS.grid.help}
+        >
           Grid
         </button>
         <button
@@ -131,21 +174,34 @@ function HostLayoutBar({
           title={STAGE_LAYOUTS.spotlight.help}
           aria-expanded={pickSpot}
         >
-          Spotlight{current.layout === "spotlight" && spotName ? `: ${spotName}` : ""} ▾
+          Spotlight
+          {current.layout === "spotlight" && spotName ? `: ${spotName}` : ""} ▾
         </button>
       </div>
       {pickSpot && (
         <div className="w-56 rounded-lg bg-slate-900 p-1 text-sm text-white shadow-xl ring-1 ring-white/10">
           <p className="px-2 py-1 text-[11px] text-slate-400">Show only…</p>
-          {presenters.length === 0 && <p className="px-2 py-1 text-xs text-slate-400">No speakers on stage yet</p>}
+          {presenters.length === 0 && (
+            <p className="px-2 py-1 text-xs text-slate-400">
+              No speakers on stage yet
+            </p>
+          )}
           {presenters.map((p) => (
-            <button key={p.id} onClick={() => choose("spotlight", p.id)} className="block w-full rounded px-2 py-1.5 text-left hover:bg-white/10">
+            <button
+              key={p.id}
+              onClick={() => choose("spotlight", p.id)}
+              className="block w-full rounded px-2 py-1.5 text-left hover:bg-white/10"
+            >
               {p.name}
             </button>
           ))}
         </div>
       )}
-      {error && <span className="rounded bg-red-600 px-2 py-0.5 text-xs text-white">{error}</span>}
+      {error && (
+        <span className="rounded bg-red-600 px-2 py-0.5 text-xs text-white">
+          {error}
+        </span>
+      )}
     </div>
   );
 }

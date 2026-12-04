@@ -64,7 +64,7 @@ export default function StageQAPanel({
   const raised = hands.filter((h) => h.status === "raised").length;
 
   return (
-    <aside className="flex h-full w-80 shrink-0 flex-col border-l border-slate-800 bg-slate-900 text-slate-200">
+    <aside className="flex h-[40vh] w-full shrink-0 flex-col border-t border-slate-800 bg-slate-900 text-slate-200 lg:h-full lg:w-80 lg:border-l lg:border-t-0">
       <div className="border-b border-slate-800 p-4">
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Next question</p>
         {onStage ? (
