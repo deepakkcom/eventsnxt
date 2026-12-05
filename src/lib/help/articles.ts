@@ -134,7 +134,7 @@ Your plan sets how many team seats you have ({plans:teamSeats}). Pending invitat
 > Ask speakers to join 15 minutes early from a laptop with Chrome or Edge, and to read [Camera or microphone not working](/help/camera-microphone).
 
 ## Speaking from a phone
-Phones work, but **hold the phone sideways** (landscape). Held upright, the picture is tall and narrow, so the stage shows it with dark bars at the sides. Prop the phone up rather than holding it, and use earphones for clearer sound.
+Phones work, but **turn on auto-rotate and hold the phone sideways** (landscape). Held upright, the picture is tall and narrow, so the stage shows it with dark bars at the sides. With rotation locked, the phone doesn't know it's sideways and your picture appears on its side. Prop the phone up rather than holding it, and use earphones for clearer sound.
 `,
   },
   {
@@ -418,7 +418,7 @@ Can't find the email? Check your spam or promotions folder and search for the ev
 - A pop-up says **You're invited to speak**. Click **Join the stage**, or **Not now**.
 - Check your camera and microphone on the next screen, then **Join the stage**. Everyone can now see and hear you.
 - A green bar shows you're on stage. Click **Leave stage** when you're done; you go back to the audience.
-- On a phone, turn it sideways for a fuller picture; held upright, you appear with dark bars at the sides.
+- On a phone, turn on auto-rotate and hold it sideways for a fuller picture; held upright, you appear with dark bars at the sides.
 `,
   },
 

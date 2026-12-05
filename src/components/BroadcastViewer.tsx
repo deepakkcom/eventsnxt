@@ -21,8 +21,8 @@ export default function BroadcastViewer({
   onStageHref?: string;
 }) {
   return (
-    <main className="mx-auto grid max-w-7xl gap-4 p-4 lg:grid-cols-3">
-      <div className="lg:col-span-2">
+    <main className="mx-auto grid max-w-7xl gap-4 p-4 lg:grid-cols-3 phone-landscape:grid-cols-3 phone-landscape:gap-2 phone-landscape:p-2">
+      <div className="lg:col-span-2 phone-landscape:col-span-2">
         <div className="relative">
           {/* The player only loads once the broadcast is on, so nothing (e.g. a test) plays before then. */}
           {broadcasting ? (
@@ -42,7 +42,7 @@ export default function BroadcastViewer({
         </div>
         <p className="mt-2 text-sm text-slate-400">The stream runs a few seconds behind the speakers.</p>
       </div>
-      <div className="h-[70vh] lg:h-[calc(100vh-7rem)]">
+      <div className="h-[70vh] lg:h-[calc(100vh-7rem)] phone-landscape:h-[calc(100vh-4rem)]">
         <AttendeeQA sessionId={sessionId} accessToken={accessToken} onStageHref={onStageHref} />
       </div>
     </main>

@@ -55,7 +55,7 @@ export default async function LivePage({ params, searchParams }: Props) {
   const onStageHref = creds.t ? `/e/${slug}/live/${session.id}?t=${creds.t}&guest=1` : undefined;
 
   const header = (
-    <header className="flex items-center justify-between border-b border-slate-800 bg-slate-950 px-4 py-2 text-sm text-slate-300">
+    <header className="flex items-center justify-between border-b border-slate-800 bg-slate-950 px-4 py-2 text-sm text-slate-300 phone-landscape:py-1">
       <div>
         <span className="font-semibold text-white">{session.title}</span>
         <span className="ml-2 capitalize text-slate-500">{session.type}</span>
@@ -163,8 +163,8 @@ export default async function LivePage({ params, searchParams }: Props) {
             />
           </div>
         )}
-        {/* Phones: stage on top, questions panel below. Larger screens: side by side. */}
-        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        {/* Upright phones: stage on top, questions panel below. Laptops and sideways phones: side by side. */}
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row phone-landscape:flex-row">
           <div className="relative min-h-0 min-w-0 flex-1">
             {stage ? (
               <LiveStage
@@ -191,7 +191,7 @@ export default async function LivePage({ params, searchParams }: Props) {
               moderationUrl={role === "host" ? `/dashboard/events/${event.id}/qa?session=${session.id}` : undefined}
             />
           ) : creds.t ? (
-            <div className="h-[45vh] w-full shrink-0 p-2 lg:h-auto lg:w-80">
+            <div className="h-[45vh] w-full shrink-0 p-2 lg:h-auto lg:w-80 phone-landscape:h-auto phone-landscape:w-72">
               <AttendeeQA sessionId={session.id} accessToken={creds.t} onStageHref={onStageHref} />
             </div>
           ) : null}

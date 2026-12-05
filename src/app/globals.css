@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* A phone turned sideways: wide but short. Panels go beside the video, like on a laptop. */
+@custom-variant phone-landscape (@media (orientation: landscape) and (max-height: 540px));
+
 :root {
   --brand: #4f46e5;
 }
