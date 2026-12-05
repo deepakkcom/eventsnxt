@@ -4,6 +4,15 @@ import { getPublicEvent } from "@/lib/public";
 import { fmtDateTime } from "@/lib/util";
 import { register } from "@/app/actions";
 import SubmitButton from "@/components/SubmitButton";
+import JsonLd from "@/components/JsonLd";
+import { SITE_URL } from "@/lib/site";
+
+/** Description for search results and shares, even when the organiser left it empty. */
+function summaryOf(e: { title: string; description: string; startsAt: Date; timezone: string }, org: string) {
+  const d = e.description.replace(/\s+/g, " ").trim();
+  if (d) return d.length > 160 ? `${d.slice(0, 157)}…` : d;
+  return `${e.title}: an online event by ${org} on ${fmtDateTime(e.startsAt, e.timezone)}. Register free on EventsNxt.`;
+}
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -12,7 +21,17 @@ type Props = {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const data = await getPublicEvent((await params).slug);
-  return data ? { title: data.event.title, description: data.event.description.slice(0, 160) } : {};
+  if (!data) return { robots: { index: false } };
+  const { event, workspace } = data;
+  const description = summaryOf(event, workspace.name);
+  const url = `/e/${event.slug}`;
+  return {
+    title: `${event.title} · ${workspace.name}`,
+    description,
+    alternates: { canonical: url },
+    openGraph: { type: "website", url, title: event.title, description },
+    twitter: { card: "summary_large_image", title: event.title, description },
+  };
 }
 
 export default async function PublicEvent({ params, searchParams }: Props) {
@@ -23,8 +42,42 @@ export default async function PublicEvent({ params, searchParams }: Props) {
   const { event, workspace, agenda } = data;
   const open = event.status === "published" || event.status === "live";
 
+  const url = `${SITE_URL}/e/${event.slug}`;
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Event",
+    name: event.title,
+    description: summaryOf(event, workspace.name),
+    startDate: event.startsAt.toISOString(),
+    endDate: event.endsAt.toISOString(),
+    eventAttendanceMode: "https://schema.org/OnlineEventAttendanceMode",
+    eventStatus: "https://schema.org/EventScheduled",
+    location: { "@type": "VirtualLocation", url },
+    image: [`${url}/opengraph-image`],
+    organizer: { "@type": "Organization", name: workspace.name, url },
+    offers: {
+      "@type": "Offer",
+      url,
+      price: "0",
+      priceCurrency: "INR",
+      availability: open ? "https://schema.org/InStock" : "https://schema.org/SoldOut",
+      validFrom: event.createdAt.toISOString(),
+    },
+    ...(agenda.length > 0 && {
+      subEvent: agenda.map((s) => ({
+        "@type": "Event",
+        name: s.title,
+        startDate: s.startsAt.toISOString(),
+        endDate: s.endsAt.toISOString(),
+        eventAttendanceMode: "https://schema.org/OnlineEventAttendanceMode",
+        location: { "@type": "VirtualLocation", url },
+      })),
+    }),
+  };
+
   return (
     <main>
+      <JsonLd data={jsonLd} />
       <section className="text-white" style={{ background: workspace.brandColor }}>
         <div className="mx-auto max-w-5xl px-6 py-16">
           <p className="text-sm opacity-80">{workspace.name} presents</p>

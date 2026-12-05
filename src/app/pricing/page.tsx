@@ -5,8 +5,10 @@ import QuoteForm from "@/components/QuoteForm";
 import { BUYABLE_PLANS } from "@/lib/plans";
 
 export const metadata: Metadata = {
-  title: "Pricing — EventsNxt",
-  description: "Plans for webinars, panels, keynotes and breakout rooms, or an instant quote for your events.",
+  title: "Pricing",
+  description: "Plans for webinars, panels, keynotes and breakout rooms, or an instant quote for your events. Prices in INR; annual billing charges 10 months for 12.",
+  alternates: { canonical: "/pricing" },
+  openGraph: { url: "/pricing", title: "EventsNxt pricing" },
 };
 
 export default function PricingPage() {

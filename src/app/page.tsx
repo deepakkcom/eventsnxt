@@ -1,5 +1,30 @@
 import Link from "next/link";
 import PlanCard from "@/components/PlanCard";
+import type { Metadata } from "next";
+import JsonLd from "@/components/JsonLd";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
+
+const siteJsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: SITE_NAME,
+    url: SITE_URL,
+    logo: `${SITE_URL}/icon.svg`,
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: SITE_NAME,
+    url: SITE_URL,
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "Web browser",
+    description: SITE_DESCRIPTION,
+    offers: { "@type": "Offer", price: "0", priceCurrency: "INR", description: "Free trial" },
+  },
+];
 
 const features = [
   ["Registration & audience growth", "Branded event pages, approvals, capacity limits, UTM and referral tracking, automatic join emails."],
@@ -13,6 +38,7 @@ const features = [
 export default function Home() {
   return (
     <main>
+      <JsonLd data={siteJsonLd} />
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
         <span className="text-lg font-bold">EventsNxt</span>
         <nav className="flex items-center gap-3">

@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { ARTICLES, CATEGORIES, getArticle } from "@/lib/help";
 import HelpMarkdown from "@/components/help/HelpMarkdown";
+import JsonLd from "@/components/JsonLd";
+import { SITE_URL } from "@/lib/site";
 
 export function generateStaticParams() {
   return ARTICLES.map((a) => ({ slug: a.slug }));
@@ -10,7 +12,14 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const a = getArticle((await params).slug);
-  return a ? { title: `${a.title} | EventsNxt help`, description: a.summary } : {};
+  return a
+    ? {
+        title: `${a.title} · Help`,
+        description: a.summary,
+        alternates: { canonical: `/help/${a.slug}` },
+        openGraph: { type: "article", url: `/help/${a.slug}`, title: a.title, description: a.summary },
+      }
+    : {};
 }
 
 export default async function HelpArticlePage({ params }: { params: Promise<{ slug: string }> }) {
@@ -19,8 +28,29 @@ export default async function HelpArticlePage({ params }: { params: Promise<{ sl
   const category = CATEGORIES.find((c) => c.id === a.category)!;
   const related = ARTICLES.filter((x) => x.category === a.category && x.slug !== a.slug);
 
+  const jsonLd = [
+    {
+      "@context": "https://schema.org",
+      "@type": "TechArticle",
+      headline: a.title,
+      description: a.summary,
+      url: `${SITE_URL}/help/${a.slug}`,
+      publisher: { "@type": "Organization", name: "EventsNxt", url: SITE_URL },
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Help centre", item: `${SITE_URL}/help` },
+        { "@type": "ListItem", position: 2, name: category.title, item: `${SITE_URL}/help#${category.id}` },
+        { "@type": "ListItem", position: 3, name: a.title, item: `${SITE_URL}/help/${a.slug}` },
+      ],
+    },
+  ];
+
   return (
     <div className="grid gap-10 lg:grid-cols-[1fr_16rem]">
+      <JsonLd data={jsonLd} />
       <article className="min-w-0">
         <nav className="text-sm text-slate-500">
           <Link href="/help" className="hover:text-slate-800">Help centre</Link> ›{" "}

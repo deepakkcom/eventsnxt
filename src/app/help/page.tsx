@@ -5,7 +5,8 @@ import { ARTICLES, CATEGORIES, searchIndex } from "@/lib/help";
 import HelpSearch from "@/components/help/HelpSearch";
 
 export const metadata: Metadata = {
-  title: "Help centre | EventsNxt",
+  title: "Help centre",
+  alternates: { canonical: "/help" },
   description: "How to run online events with EventsNxt: setup, broadcasting, streaming to YouTube and LinkedIn, Q&A, polls and more.",
 };
 
