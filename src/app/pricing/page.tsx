@@ -15,6 +15,7 @@ export default function PricingPage() {
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
         <Link href="/" className="text-lg font-bold">EventsNxt</Link>
         <nav className="flex items-center gap-3">
+          <Link href="/help" className="text-sm text-slate-600 hover:text-slate-900">Help</Link>
           <Link href="/login" className="btn-secondary">Log in</Link>
           <Link href="/signup" className="btn-primary">Start free</Link>
         </nav>

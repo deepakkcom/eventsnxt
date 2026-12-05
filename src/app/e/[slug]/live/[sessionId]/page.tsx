@@ -62,6 +62,9 @@ export default async function LivePage({ params, searchParams }: Props) {
       </div>
       <div className="flex items-center gap-3">
         <span className={`rounded px-2 py-0.5 text-xs capitalize ${isGuest ? "bg-green-700 text-white" : "bg-slate-800"}`}>{isGuest ? "Guest speaker" : role}</span>
+        <a href={role === "host" ? "/help/going-live" : "/help/camera-microphone"} target="_blank" className="hidden hover:text-white sm:inline">
+          Help
+        </a>
         {!isGuest && <Link href={lobbyHref} className="hover:text-white">Leave</Link>}
       </div>
     </header>

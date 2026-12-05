@@ -15,6 +15,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
             <Link href="/dashboard" className="font-bold">EventsNxt</Link>
             <Link href="/dashboard" className="text-sm text-slate-600 hover:text-slate-900">Events</Link>
             <Link href="/dashboard/team" className="text-sm text-slate-600 hover:text-slate-900">Team</Link>
+            <Link href="/help" target="_blank" className="text-sm text-slate-600 hover:text-slate-900">Help</Link>
             {can(role, "settings") && <Link href="/dashboard/settings" className="text-sm text-slate-600 hover:text-slate-900">Settings</Link>}
             {can(role, "billing") && <Link href="/dashboard/billing" className="text-sm text-slate-600 hover:text-slate-900">Billing</Link>}
             {isAdminEmail(user.email) && (

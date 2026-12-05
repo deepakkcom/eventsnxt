@@ -192,7 +192,7 @@ export default async function EventAdmin({
                       <button form={`reset-${s.id}`} className="text-indigo-600 hover:underline">
                         Reset the link
                       </button>{" "}
-                      and the old one stops working.
+                      and the old one stops working. <a href="/help/invite-speakers" target="_blank" className="text-indigo-600 hover:underline">Tips for speakers</a>
                     </p>
                     <form id={`reset-${s.id}`} action={resetSpeakerLink.bind(null, event.id, s.id)} />
                   </details>}
@@ -239,6 +239,15 @@ export default async function EventAdmin({
                             return (
                               <>
                                 <p className="font-medium">Also stream to YouTube, LinkedIn or Facebook</p>
+                                <p className="text-xs text-slate-500">
+                                  Guides:{" "}
+                                  {[["stream-youtube", "YouTube"], ["stream-linkedin", "LinkedIn"], ["stream-facebook", "Facebook"], ["stream-other-platforms", "Others"], ["stream-not-reaching", "Troubleshooting"]].map(([slug, label], i) => (
+                                    <span key={slug}>
+                                      {i > 0 && " · "}
+                                      <a href={`/help/${slug}`} target="_blank" className="text-indigo-600 hover:underline">{label}</a>
+                                    </span>
+                                  ))}
+                                </p>
                                 {maxTargets > 0 && (
                                   <p className="mt-1 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                                     <strong>Plan ahead:</strong> platforms can only be added or removed while this session isn&apos;t broadcasting
@@ -255,7 +264,7 @@ export default async function EventAdmin({
                                           <span className="font-mono text-xs text-slate-500">key {maskKey(t.streamKey)}</span>
                                           {finishing(s) ? null : s.egressId ? (
                                             st === "broadcasting" ? <span className="rounded-full bg-red-500 px-2 py-0.5 text-xs font-semibold text-white">Live</span>
-                                            : st === "errored" ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">Not reaching {STREAM_PLATFORMS[t.platform].label}: check the stream key</span>
+                                            : st === "errored" ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">Not reaching {STREAM_PLATFORMS[t.platform].label}: check the stream key (<a href="/help/stream-not-reaching" target="_blank" className="underline">help</a>)</span>
                                             : <span className="badge">Connecting…</span>
                                           ) : (
                                             <form action={removeStreamTarget.bind(null, event.id, s.id, t.id)}>
