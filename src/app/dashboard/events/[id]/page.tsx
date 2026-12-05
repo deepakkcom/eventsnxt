@@ -134,7 +134,7 @@ export default async function EventAdmin({
 
       {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
-      <div className="grid gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
         <Stat label="Registered" value={regs.length} />
         <Stat label="Pending approval" value={regs.filter((r) => r.status === "pending").length} />
         <Stat label="Attended" value={attended} />
