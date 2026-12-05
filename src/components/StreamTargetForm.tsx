@@ -59,7 +59,7 @@ export default function StreamTargetForm({ action }: { action: (formData: FormDa
         />
       )}
       <div className="flex flex-wrap gap-2">
-        <input name="streamKey" type="password" required autoComplete="off" placeholder="Stream key" className="input max-w-xs flex-1 py-1 font-mono text-xs" />
+        <input name="streamKey" type="password" required autoComplete="off" placeholder="Stream key (not the URL)" className="input max-w-xs flex-1 py-1 font-mono text-xs" />
         {platform === "custom" && (
           <input name="label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Platform name, e.g. Vimeo" className="input w-48 py-1 text-xs" />
         )}

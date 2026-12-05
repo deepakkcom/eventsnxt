@@ -42,6 +42,11 @@ export async function addStreamTarget(eventId: string, sessionId: string, formDa
   if (!parsed.success) back(eventId, "Paste the stream key from the platform.");
   const d = parsed.data;
   const url = d.url || STREAM_PLATFORMS[d.platform].defaultUrl;
+  // Common mix-up: the platform's server URL pasted into the key box.
+  const k = d.streamKey.toLowerCase();
+  if (k.includes("://") || k.startsWith("rtmp") || k.includes(".com/") || /^live2?$/.test(k) || url.toLowerCase().endsWith(k)) {
+    back(eventId, `That looks like the ${STREAM_PLATFORMS[d.platform].label} stream URL, not the stream key. Copy the box labelled "Stream key" instead.`);
+  }
   if (!/^rtmps?:\/\/[^\s]+$/i.test(url)) back(eventId, "The server URL should start with rtmp:// or rtmps://");
   if (!session.muxLiveStreamId) back(eventId, "Turn on broadcast mode for this session first.");
   if (session.egressId) back(eventId, "Stop the broadcast before changing where it streams to.");
