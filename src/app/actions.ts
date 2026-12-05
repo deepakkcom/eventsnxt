@@ -300,7 +300,7 @@ export async function stopBroadcast(sessionId: string): Promise<BroadcastResult>
   }
   await db
     .update(sessions)
-    .set({ egressId: null, broadcastStartedAt: null, broadcastTest: false, testAssetIds })
+    .set({ egressId: null, broadcastStartedAt: null, broadcastTest: false, testAssetIds, broadcastStoppedAt: new Date() })
     .where(eq(sessions.id, sessionId));
   return { ok: true };
 }

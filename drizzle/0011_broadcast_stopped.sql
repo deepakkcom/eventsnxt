@@ -1,0 +1,1 @@
+ALTER TABLE "sessions" ADD COLUMN "broadcast_stopped_at" timestamp with time zone;

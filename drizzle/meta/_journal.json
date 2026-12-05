@@ -78,6 +78,13 @@
       "when": 1796409673043,
       "tag": "0010_speaker_code",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796455937529,
+      "tag": "0011_broadcast_stopped",
+      "breakpoints": true
     }
   ]
 }

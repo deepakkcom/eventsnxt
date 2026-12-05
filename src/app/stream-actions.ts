@@ -10,6 +10,13 @@ import { addSimulcastTarget, MAX_SIMULCAST_TARGETS, muxErrorText, removeSimulcas
 import { STREAM_PLATFORMS } from "@/lib/stream-platforms";
 import { isAdminEmail } from "@/lib/admin";
 
+/** Mux keeps a stream open for its 60-second reconnect window after a broadcast stops. */
+const WIND_DOWN_MS = 75_000;
+const FINISHING = "The broadcast is still finishing up. You can change platforms about a minute after it stops.";
+function windingDown(stoppedAt: Date | null) {
+  return Boolean(stoppedAt && Date.now() - stoppedAt.getTime() < WIND_DOWN_MS);
+}
+
 function back(eventId: string, error?: string): never {
   redirect(`/dashboard/events/${eventId}${error ? `?error=${encodeURIComponent(error)}` : ""}`);
 }
@@ -50,6 +57,7 @@ export async function addStreamTarget(eventId: string, sessionId: string, formDa
   if (!/^rtmps?:\/\/[^\s]+$/i.test(url)) back(eventId, "The server URL should start with rtmp:// or rtmps://");
   if (!session.muxLiveStreamId) back(eventId, "Turn on broadcast mode for this session first.");
   if (session.egressId) back(eventId, "Stop the broadcast before changing where it streams to.");
+  if (windingDown(session.broadcastStoppedAt)) back(eventId, FINISHING);
 
   const [ws] = await db.select({ max: workspaces.maxStreamTargets }).from(workspaces).where(eq(workspaces.id, event.workspaceId)).limit(1);
   const [{ n }] = await db.select({ n: count() }).from(streamTargets).where(eq(streamTargets.sessionId, sessionId));
@@ -74,6 +82,7 @@ export async function addStreamTarget(eventId: string, sessionId: string, formDa
 export async function removeStreamTarget(eventId: string, sessionId: string, targetId: string) {
   const { session } = await loadSession(eventId, sessionId);
   if (session.egressId) back(eventId, "Stop the broadcast before changing where it streams to.");
+  if (windingDown(session.broadcastStoppedAt)) back(eventId, FINISHING);
   const [t] = await db
     .select()
     .from(streamTargets)
@@ -85,7 +94,7 @@ export async function removeStreamTarget(eventId: string, sessionId: string, tar
       await removeSimulcastTarget(session.muxLiveStreamId, t.muxTargetId);
     } catch (err) {
       console.error("[simulcast] remove failed", err);
-      back(eventId, "Couldn't remove the platform. If you're streaming from OBS, stop it first, then try again.");
+      back(eventId, "Couldn't remove the platform yet: the stream may still be closing. Try again in a minute (if you stream from OBS, stop it first).");
     }
   }
   await db.delete(streamTargets).where(eq(streamTargets.id, targetId));

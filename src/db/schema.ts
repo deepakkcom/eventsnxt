@@ -143,6 +143,8 @@ export const sessions = pgTable(
     broadcastStartedAt: timestamp("broadcast_started_at", { withTimezone: true }),
     /** A test broadcast: the host and the platforms' previews see it, attendees don't. */
     broadcastTest: boolean("broadcast_test").default(false).notNull(),
+    /** When the last broadcast stopped: Mux keeps the stream open ~1 minute after, locking platform changes. */
+    broadcastStoppedAt: timestamp("broadcast_stopped_at", { withTimezone: true }),
     /** Stage layout chosen by the host/producer: speaker | grid | spotlight. Also drives the broadcast. */
     stageLayout: text("stage_layout").default("speaker").notNull(),
     /** LiveKit identity of the person in the spotlight (layout "spotlight"). */

@@ -10,6 +10,7 @@ import { isAdminEmail } from "@/lib/admin";
 import { addStreamTarget, removeStreamTarget } from "@/app/stream-actions";
 import StreamTargetForm from "@/components/StreamTargetForm";
 import CopyButton from "@/components/CopyButton";
+import AutoRefresh from "@/components/AutoRefresh";
 import { resetSpeakerLink } from "@/app/live-actions";
 import { shortCode } from "@/lib/util";
 import { appUrl, fmtDateTime, toLocalInput } from "@/lib/util";
@@ -69,6 +70,10 @@ export default async function EventAdmin({
     ? await db.select().from(rooms).where(inArray(rooms.sessionId, sessionRows.map((s) => s.id))).orderBy(asc(rooms.name))
     : [];
   const regs = await db.select().from(registrations).where(eq(registrations.eventId, id)).orderBy(desc(registrations.createdAt));
+  const finishing = (s: { broadcastStoppedAt: Date | null; egressId: string | null }) =>
+    !s.egressId && Boolean(s.broadcastStoppedAt && Date.now() - s.broadcastStoppedAt.getTime() < 75_000);
+  // While a session broadcasts (or just stopped), keep this page current without reloading.
+  const watchLive = sessionRows.some((s) => s.egressId || finishing(s));
   const targetRows = sessionRows.length
     ? await db.select().from(streamTargets).where(inArray(streamTargets.sessionId, sessionRows.map((s) => s.id))).orderBy(asc(streamTargets.createdAt))
     : [];
@@ -104,6 +109,7 @@ export default async function EventAdmin({
 
   return (
     <div className="space-y-8">
+      {watchLive ? <AutoRefresh seconds={10} /> : sessionRows.some((s) => s.muxLiveStreamId) && <AutoRefresh seconds={20} />}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <Link href="/dashboard" className="text-sm text-slate-500">← Events</Link>
@@ -247,7 +253,7 @@ export default async function EventAdmin({
                                         <li key={t.id} className="flex flex-wrap items-center gap-2">
                                           <span className="font-medium">{t.label || STREAM_PLATFORMS[t.platform].label}</span>
                                           <span className="font-mono text-xs text-slate-500">key {maskKey(t.streamKey)}</span>
-                                          {s.egressId ? (
+                                          {finishing(s) ? null : s.egressId ? (
                                             st === "broadcasting" ? <span className="rounded-full bg-red-500 px-2 py-0.5 text-xs font-semibold text-white">Live</span>
                                             : st === "errored" ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">Not reaching {STREAM_PLATFORMS[t.platform].label}: check the stream key</span>
                                             : <span className="badge">Connecting…</span>
@@ -267,6 +273,10 @@ export default async function EventAdmin({
                                   </p>
                                 ) : s.egressId ? (
                                   <p className="mt-1 text-xs text-slate-500">Locked while broadcasting: platforms can be added or removed after the broadcast stops.</p>
+                                ) : finishing(s) ? (
+                                  <p className="mt-1 text-xs text-amber-700">
+                                    Finishing up… you can add or remove platforms about a minute after the broadcast stops. This page updates by itself.
+                                  </p>
                                 ) : ts.length < maxTargets ? (
                                   <>
                                     <p className="mt-1 text-xs text-slate-500">

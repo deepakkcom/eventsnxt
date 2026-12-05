@@ -10,7 +10,13 @@ export default function AutoRefresh({ seconds = 15 }: { seconds?: number }) {
     const id = setInterval(() => {
       if (document.visibilityState === "visible") router.refresh();
     }, seconds * 1000);
-    return () => clearInterval(id);
+    // Coming back to this tab (e.g. from the stage) shows the latest state straight away.
+    const onShow = () => document.visibilityState === "visible" && router.refresh();
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onShow);
+    };
   }, [router, seconds]);
   return null;
 }
