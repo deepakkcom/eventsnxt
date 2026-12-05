@@ -74,6 +74,7 @@ export default function LiveStage({ sessionId, roomId, creds, askName, layout = 
           <a href="/help/camera-microphone" target="_blank" className="text-indigo-300 underline">
             Camera trouble?
           </a>
+          <span className="mt-1 block sm:hidden">📱 On a phone? Turn it sideways for a fuller picture.</span>
         </p>
         <button
           onClick={async () => {
@@ -100,6 +101,8 @@ export default function LiveStage({ sessionId, roomId, creds, askName, layout = 
         <label className="label">Your name as shown on stage</label>
         <input className="input" value={displayName} onChange={(e) => setDisplayName(e.target.value)} autoFocus />
         <button className="btn-primary w-full">Enter</button>
+        {/* Shown on phones only: an upright phone camera leaves dark bars on the stage. */}
+        <p className="text-xs text-slate-500 sm:hidden">📱 On a phone? Turn it sideways for a fuller picture on stage.</p>
       </form>
     );
   }
